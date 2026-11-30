@@ -1,6 +1,6 @@
 # InstaBox 每小时巡检
 
-GitHub Actions 每小时第 23 分钟启动专用 Linux 机器，上传当前工作流检出的源码，在 InstaBox 内运行本地 Worker，先获取并保存最新 Cookie，再用 Chrome 巡检，取回报告后关机。本地电脑无需保持开机。需要 InstaBox API Key、专用 `agent-browser` 机器和 GitHub Actions 配置；将工作流推到默认分支后才会自动运行。
+GitHub Actions 每小时第 23 分钟启动专用 Linux 机器，上传当前工作流检出的源码，在 InstaBox 内运行本地 Worker，先获取并保存最新 Cookie，再按需使用 Chrome 巡检，取回报告后关机。Instagram 由 GitHub runner 单独匿名巡检，再合并为完整报告。本地电脑无需保持开机。需要 InstaBox API Key、专用 `agent-browser` 机器和 GitHub Actions 配置；将工作流推到默认分支后才会自动运行。
 
 报告正文和 Debug 详情继续公开到 `route-reports` 分支。`.dev.vars` 单独加密传输，保存在机器的私有目录，不进入源码包和报告包。Cookie 从配置的管理接口读取，写入机器上的独立加密 KV；不直接复制 Cloudflare 生产 KV。
 
@@ -61,7 +61,19 @@ INSTABOX_MACHINE=findrss-checks bash scripts/instabox_check.sh
 
 本机运行会读取本地 `.dev.vars`；只上传 git 已跟踪文件的当前内容，新增部署脚本必须先 `git add`。报告取回到本机 `reports/`，此命令本身不发布报告、不发通知。
 
-`scripts/instabox_task.sh` 是机器内的执行入口，由外部脚本调用，不应在本机直接运行。它执行现有 `check_routes.js --release`：检查目标仍为本机回环地址，报告中的产物链接按公开报告分支生成，保持 Pages 的原有链接行为。
+`scripts/instabox_task.sh` 是机器内的执行入口，由外部脚本调用，不应在本机直接运行。它执行 `check_routes.js --release --exclude-instagram`：检查目标仍为本机回环地址，报告中的产物链接按公开报告分支生成，保持 Pages 的原有链接行为。
+
+### Instagram 在 GitHub runner 上执行
+
+InstaBox 实测匿名和登录态访问 Instagram 均被重定向到登录页并返回 429，因此定时巡检将其移到 GitHub runner。runner 安装依赖并构建当前源码后，执行：
+
+```bash
+node --import ./test/support/worker_runtime.js scripts/check_routes.js --instagram --release
+```
+
+此模式需要已有的 `reports/routes.json`，只检查 Instagram，再替换报告中的 Instagram 结果，保留其他脚本的响应和诊断文件，重新生成 JSON、Markdown 和 HTML 汇总。脚本在同一 QuickJS 沙箱和 Worker handler 中执行，上游请求由 runner 的 Node 发出，无需启动本地 Wrangler 服务，也不读取 `.dev.vars`、Cookie 或访问令牌。GitHub 出口仍可能受到 Instagram 限制；真实错误继续标记失败。
+
+GitHub 只有在 Instagram 结果已写入完整报告后才发布、部署 Pages 和通知；依赖安装、构建或检查中断时保留上次已发布报告。手动运行 `instabox_check.sh` 只取回非 Instagram 报告；先运行 `npm ci && npm run build`，再执行上面的命令即可补齐本机的 Instagram 检查。
 
 ## 抖音按需签名
 

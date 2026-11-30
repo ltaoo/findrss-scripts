@@ -73,7 +73,7 @@ if [[ $ready != true ]]; then
 fi
 node scripts/sync_inspection_cookies.js
 status=0
-CHECK_BASE_URL=http://127.0.0.1:8801 node scripts/check_routes.js --release || status=$?
+CHECK_BASE_URL=http://127.0.0.1:8801 node scripts/check_routes.js --release --exclude-instagram || status=$?
 for report in routes.json routes.md README.md index.html; do
   test -s "reports/$report"
 done

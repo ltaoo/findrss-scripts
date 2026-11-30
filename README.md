@@ -282,7 +282,7 @@ Hot、Clip 和 Detect 在各自目录内按来源组织，同源路由集中在�
 
 ## 定时巡检
 
-GitHub Actions 在推送、PR 时运行夹具测试和 Wrangler 打包检查；每小时第 23 分钟或手动运行时，启动专用 InstaBox 机器，在机器内运行本地 Worker，先从管理接口获取 Cookie 并写入加密 KV，再用 Chrome 巡检，取回报告后关机。逐项检查 `/api/rss`、`/api/hot`、`/api/clip` 和 `/api/detect` 路由的请求、非空响应、格式和输出内容。
+GitHub Actions 在推送、PR 时运行夹具测试和 Wrangler 打包检查；每小时第 23 分钟或手动运行时，Instagram 在 GitHub runner 上匿名执行真实脚本并巡检，其余脚本在专用 InstaBox 机器内运行本地 Worker，先从管理接口获取 Cookie 并写入加密 KV，再按需使用 Chrome 巡检。取回报告并关闭 InstaBox 后，合并 Instagram 结果，逐项检查 `/api/rss`、`/api/hot`、`/api/clip` 和 `/api/detect` 路由的请求、非空响应、格式和输出内容。
 
 在仓库 **Settings → Secrets and variables → Actions** 设置：
 
@@ -301,7 +301,7 @@ JSON / Markdown / HTML 报告、脚本图标及 HTTP 2xx 路由的原始响应�
 
 本地可用 `npm run build && npm run check:local` 对 `npm run dev` 的 `http://127.0.0.1:8801` 运行同一巡检；回环地址会自动读取 `.dev.vars` 中的 `ACCESS_TOKEN`，其他端口和地址通过 `CHECK_BASE_URL` 指定。
 
-路由失败时仍会保存、发布完整报告并推送汇总通知。巡检步骤以生成 `reports/index.html` 为成功条件，工作流通过不代表全部路由通过，请查看具体报告。原始响应会随产物分支公开，包括使用登录态采集的内容。
+路由失败时仍会保存、发布完整报告并推送汇总通知；Instagram 检查结果合并后才发布，runner 安装或执行中断时保留上次已发布报告。Instagram 检查或合并报告中任一路由失败时，runner 检查步骤返回失败；请查看报告中的具体原因。原始响应会随产物分支公开，包括使用登录态采集的内容。
 
 巡检样本覆盖、报告格式、通知和发布行为见[部署与巡检说明](docs/cloudflare.md#github-actions)。
 

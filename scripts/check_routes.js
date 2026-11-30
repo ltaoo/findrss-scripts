@@ -20,8 +20,15 @@ const output_dir = fileURLToPath(
 );
 const icon_dir = fileURLToPath(new URL("../reports/icons/", import.meta.url));
 const details_dir = fileURLToPath(new URL("../reports/details/", import.meta.url));
+const instagram_only = process.argv.includes("--instagram");
+const exclude_instagram = process.argv.includes("--exclude-instagram");
+assert.ok(!instagram_only || !exclude_instagram, "不能同时仅检查和排除 Instagram");
+const previous = instagram_only
+  ? JSON.parse(await readFile(new URL("../reports/routes.json", import.meta.url), "utf8"))
+  : null;
+if (instagram_only) assert.ok(Array.isArray(previous?.results), "待合并的巡检报告缺少 results");
 await Promise.all(
-  [
+  (instagram_only ? [] : [
     "routes.json",
     "routes.md",
     "README.md",
@@ -29,7 +36,7 @@ await Promise.all(
     "responses",
     "details",
     "icons",
-  ].map((name) =>
+  ]).map((name) =>
     rm(new URL("../reports/" + name, import.meta.url), {
       recursive: true,
       force: true,
@@ -38,7 +45,7 @@ await Promise.all(
 );
 
 const local = process.argv.includes("--local");
-const base = process.env.CHECK_BASE_URL || (local ? LOCAL_BASE_URL : "");
+const base = instagram_only ? LOCAL_BASE_URL : process.env.CHECK_BASE_URL || (local ? LOCAL_BASE_URL : "");
 if (!base || !/^https?:\/\//.test(base)) {
   throw new Error(
     "请设置 CHECK_BASE_URL 为 Worker URL，或使用 npm run check:local 连接本地 " +
@@ -46,11 +53,14 @@ if (!base || !/^https?:\/\//.test(base)) {
   );
 }
 const token =
-  process.env.CHECK_ACCESS_TOKEN ||
+  instagram_only ? "" : process.env.CHECK_ACCESS_TOKEN ||
   (await local_access_token(base, new URL("../.dev.vars", import.meta.url)));
-const cases = JSON.parse(
+const all_cases = JSON.parse(
   await readFile(new URL("../dist/routes.json", import.meta.url), "utf8"),
 );
+const cases = all_cases.filter(entry => instagram_only ? entry.file === "rss/instagram.js"
+  : !exclude_instagram || entry.file !== "rss/instagram.js");
+assert.ok(cases.length, "没有可巡检的路由");
 const config = JSON.parse(
   await readFile(
     process.env.ROUTE_CHECK_CONFIG ||
@@ -65,6 +75,16 @@ for (const value of [config, overrides]) {
     "巡检配置必须是对象",
   );
 }
+const configuration = { ...config, ...overrides };
+const known = new Set(all_cases.map(entry => entry.format + " " + entry.path));
+for (const key of Object.keys(configuration)) assert.ok(known.has(key), "巡检覆盖配置引用了未知路由：" + key);
+const selected = new Set(cases.map(entry => entry.format + " " + entry.path));
+const route_config = Object.fromEntries(Object.entries(configuration).filter(([key]) => selected.has(key)));
+const runner = instagram_only ? (await import("../worker/index.js")).default : null;
+if (instagram_only) {
+  await Promise.all(["responses", "details"].map(directory =>
+    rm(new URL("../reports/" + directory + "/api/rss/instagram", import.meta.url), { recursive: true, force: true })));
+}
 await mkdir(output_dir, { recursive: true });
 const progress = create_progress();
 let report;
@@ -72,11 +92,12 @@ try {
   report = await check_routes(
     base,
     cases,
-    { ...config, ...overrides },
+    route_config,
     {
       token,
       output_dir,
       details_dir,
+      ...(runner ? { fetch_impl: (url, options) => runner.fetch(new Request(url, options), {}) } : {}),
       on_start: progress.start,
       on_result: progress.finish,
       on_wait: (entry, milliseconds) => console.log(`等待 ${Math.ceil(milliseconds / 1000)} 秒后检查 ${entry.example}`),
@@ -85,7 +106,14 @@ try {
 } finally {
   await progress.close();
 }
-report.mode = !process.argv.includes("--release") && (local || is_loopback_url(base)) ? "dev" : "release";
+if (previous) {
+  report.results = [...previous.results.filter(entry => entry.file !== "rss/instagram.js"), ...report.results]
+    .sort((a, b) => (a.file + a.path).localeCompare(b.file + b.path));
+  report.total = report.results.length;
+  report.passed = report.results.filter(entry => entry.output_valid).length;
+  report.failed = report.total - report.passed;
+}
+report.mode = previous?.mode || (!process.argv.includes("--release") && (local || is_loopback_url(base)) ? "dev" : "release");
 report.scripts = scripts.map(({ file, metadata }) => ({
   file,
   version: metadata.version,
@@ -113,6 +141,9 @@ await writeFile(
 );
 if (process.env.GITHUB_STEP_SUMMARY) {
   await appendFile(process.env.GITHUB_STEP_SUMMARY, markdown);
+}
+if (instagram_only && process.env.GITHUB_OUTPUT) {
+  await appendFile(process.env.GITHUB_OUTPUT, "report_ready=true\n");
 }
 console.log(`路由巡检：${report.passed}/${report.total} 通过`);
 if (report.failed) {

@@ -55,7 +55,4 @@ tar -xzf "$temporary/reports.tar.gz"
 for report in routes.json routes.md README.md index.html; do
   test -s "reports/$report"
 done
-if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then
-  cat reports/routes.md >> "$GITHUB_STEP_SUMMARY"
-fi
 # 与原 workflow 一致：路由失败但报告完整时，继续发布报告和通知。

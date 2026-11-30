@@ -160,7 +160,7 @@ RSS 读取支持 `Authorization: Bearer <ACCESS_TOKEN>` 或 `?token=<ACCESS_TOKE
 
 ## GitHub Actions
 
-`.github/workflows/scripts.yml` 在推送、PR 时运行夹具测试和 Wrangler 打包检查。定时和手动巡检已移到 InstaBox：每小时第 23 分钟启动机器，在本地 Worker 上巡检，取回报告后关机；部署步骤见 [InstaBox 每小时巡检](instabox.md)。GitHub 的定时任务需要工作流位于默认分支，执行时间可能延后，见 [GitHub 定时事件说明](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)。
+`.github/workflows/scripts.yml` 在推送、PR 时运行夹具测试和 Wrangler 打包检查。定时和手动巡检每小时第 23 分钟启动 InstaBox，在本地 Worker 上检查除 Instagram 外的脚本，取回报告后关机；随后在 GitHub runner 上匿名执行 Instagram 脚本并合并结果，再发布完整报告。部署步骤见 [InstaBox 每小时巡检](instabox.md)。GitHub 的定时任务需要工作流位于默认分支，执行时间可能延后，见 [GitHub 定时事件说明](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)。
 
 在仓库 Settings → Secrets and variables → Actions 设置：
 
@@ -174,7 +174,7 @@ RSS 读取支持 `Authorization: Bearer <ACCESS_TOKEN>` 或 `?token=<ACCESS_TOKE
 
 检查从当前代码构建的本地清单出发，最多同时处理 10 条路由，不依赖线上目录来决定检查范围。每个样本先检查普通接口，再采集一次对应的 Debug JSON；两次请求各自最多 120 秒，均拒绝重定向。检查项全部执行后统一失败退出，不会因首个错误漏测后续路由。报告写入 `reports/routes.json`、`reports/routes.md`、`reports/index.html`、`reports/README.md`，Markdown 展示于 Actions Summary，四份报告与路由正文、Debug 详情、`reports/icons/` 中的脚本图标一起上传为 `route-check-report` artifact。
 
-每次启动巡检时，先删除上述四份旧报告并清空 `reports/responses/`、`reports/details/`、`reports/icons/`，再读取配置并发起检查。巡检期间或配置错误、中断导致未生成新报告时，不保留旧结果；`reports/cookie-sync-setup.json` 等其他本机文件不受影响。
+每次启动完整巡检时，先删除上述四份旧报告并清空 `reports/responses/`、`reports/details/`、`reports/icons/`，再读取配置并发起检查。Instagram 的 runner 检查只替换自己的结果、响应和诊断文件，保留 InstaBox 报告中其他脚本的数据；只有合并完成后才发布，runner 安装、构建或执行中断时保留上次已发布报告。`reports/cookie-sync-setup.json` 等其他本机文件不受影响。
 
 HTTP 2xx 且正文读取完整、未超过 24MB 的响应，逐条原样保存到 `reports/responses/`，即使后续格式或输出校验失败也保留。目录使用实际请求 URL 的路径（包含样本覆盖后的参数值），不包含查询串明文；有查询参数时，在扩展名前添加查询串的 SHA-256 前 16 位，避免多个样本相互覆盖。例如 `/rss/github/ltaoo/wx_channels_download/release` 保存为 `reports/responses/rss/github/ltaoo/wx_channels_download/release.xml`，`/api/hot/baidu/board` 保存为 `reports/responses/api/hot/baidu/hot.json`。RSS/Atom 使用 `.xml`，JSON 使用 `.json`，正文使用 `.html`，图片按响应类型使用扩展名；以 `/` 结尾的路径使用 `index` 文件名。JSON 报告的 `output_file` 记录相对于 `responses/` 的产物路径；同一路由有多个样本时，详细结果和产物路径保存在该路由的 `samples` 中。每轮先清空正文目录，失败请求不会沿用上轮文件。
 
