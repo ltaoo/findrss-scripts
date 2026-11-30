@@ -240,12 +240,12 @@ export function MarketPage(vm) {
             return element("section", "source-group", { class: "source-group", "data-group": group.id,
               "aria-labelledby": "group-heading-" + group.id, hidden: computed(state, value => value.hidden) }, [
               element("h2", "source-group-heading", { class: "group-heading", id: "group-heading-" + group.id }, [
+                element("span", "source-group-chevron", { class: computed(state, value => "group-chevron" + (value.expanded ? " expanded" : "")), "aria-hidden": "true" }, ["›"]),
                 element("button", "toggle-source-group", { class: "group-toggle", "aria-controls": "group-scripts-" + group.id,
                   "aria-expanded": computed(state, value => String(value.expanded)) }, [
-                  element("span", "source-group-chevron", { class: "group-chevron", "aria-hidden": "true" }, ["›"]),
                   element("span", "source-group-title", {}, [group.title]),
-                  element("span", "source-group-count", { class: "kind" }, [computed(state, value => String(value.count))]),
                 ], { onClick: () => model.toggle_group(group.id) }),
+                element("span", "source-group-count", { class: "kind" }, [computed(state, value => String(value.count))]),
               ]),
               element("div", "script-list", { class: "catalog", id: "group-scripts-" + group.id,
                 hidden: computed(state, value => !value.expanded) }, group.scripts.map(script => card(vm, script, visible))),
