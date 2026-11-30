@@ -172,7 +172,7 @@ test("Instagram 有 Cookie 时保留凭据并区分页面参数缺失、响应�
     [profile, fixture, null],
   ]) {
     globalThis.fetch = async (url, options) => {
-      assert.equal(options.headers.Cookie, "sessionid=private-sessionid; csrftoken=private-csrftoken");
+      if (!code || options.headers.Cookie) assert.equal(options.headers.Cookie, "sessionid=private-sessionid; csrftoken=private-csrftoken");
       return new Response(url.endsWith("/graphql/query") ? body : page);
     };
     const response = await request("/rss/instagram/katarinabluu", env, { Authorization: "Bearer private-token" });

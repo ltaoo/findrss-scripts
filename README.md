@@ -125,7 +125,7 @@ Hot、Clip 和 Detect 在各自目录内按来源组织，同源路由集中在�
 | 番茄小说章节 | [rss/fanqienovel.js](https://raw.githubusercontent.com/ltaoo/findrss-scripts/refs/heads/master/rss/fanqienovel.js) | `/fanqienovel/book/7143038691944959011` | 1.1.0 | 公开来源 |
 | GitHub 发布列表 | [rss/github.js](https://raw.githubusercontent.com/ltaoo/findrss-scripts/refs/heads/master/rss/github.js) | `/github/ltaoo/wx_channels_download/release` | 1.0.0 | 公开来源 |
 | 红果短剧分集 | [rss/hongguo.js](https://raw.githubusercontent.com/ltaoo/findrss-scripts/refs/heads/master/rss/hongguo.js) | `/hongguo/series/7688352674999176254`、`/hongguo/search/总裁` | 1.0.0 | 公开来源；播放走官网公开直链，付费集仅提供预览或不提供直链 |
-| Instagram 用户作品 | [rss/instagram.js](https://raw.githubusercontent.com/ltaoo/findrss-scripts/refs/heads/master/rss/instagram.js) | `/instagram/katarinabluu` | 1.1.4 | 公开账号支持未登录访问；Cookie 授权可选 |
+| Instagram 用户作品 | [rss/instagram.js](https://raw.githubusercontent.com/ltaoo/findrss-scripts/refs/heads/master/rss/instagram.js) | `/instagram/katarinabluu` | 1.1.5 | 公开账号支持未登录访问；Cookie 授权可选，登录态不可用时匿名重试 |
 | Pixiv 用户插画 | [rss/pixiv.js](https://raw.githubusercontent.com/ltaoo/findrss-scripts/refs/heads/master/rss/pixiv.js) | `/pixiv/users/882569` | 1.0.1 | 公开来源；默认读取完整图集，`?full=false` 仅封面，`?limit=` 控制数量 |
 | Civitai 用户模型与图片 | [rss/civitai.js](https://raw.githubusercontent.com/ltaoo/findrss-scripts/refs/heads/master/rss/civitai.js) | `/civitai/user/Lykon`、`/civitai/user/ruanyi/images` | 1.0.1 | 公开来源；模型保留完整预览图，图片按帖子合并并补齐分页；`?nsfw=false` 仅 SFW，`?limit=` 控制数量 |
 | JavBus 演员作品 | [rss/javbus.js](https://raw.githubusercontent.com/ltaoo/findrss-scripts/refs/heads/master/rss/javbus.js) | `/javbus/star/2jv` | 1.0.0 | 可选 Cookie；验证页需同步有效 Cookie 并启用 `use_cookies` |

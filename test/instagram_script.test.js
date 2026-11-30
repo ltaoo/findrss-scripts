@@ -278,6 +278,53 @@ test('Instagram 未登录且无 DTSG 时使用 LSD 查询，不要求 Cookie 授
   }
 });
 
+test('Instagram 登录态被拒绝时重新匿名获取主页和 LSD，不复用登录参数', async t => {
+  const original = globalThis.fetch;
+  t.after(() => { globalThis.fetch = original; });
+  for (const [stage, rejected] of [
+    ['page', () => new Response('', { status: 401 })],
+    ['page', () => new Response('', { status: 403 })],
+    ['page', () => new Response('', { status: 429 })],
+    ['page', () => new Response('<html>Login</html>')],
+    ['query', () => new Response('', { status: 429 })],
+    ['query', () => Response.json({ error: 1357004 })],
+    ['query', () => Response.json({ errors: [{ code: 1675004 }] })],
+  ]) {
+    const calls = [];
+    globalThis.fetch = async (url, options) => {
+      const authenticated = !!options.headers.Cookie;
+      calls.push({ url, authenticated });
+      if (authenticated) return url === link && stage === 'query' ? new Response(profile) : rejected();
+      assert.equal(options.headers['x-csrftoken'], undefined);
+      if (url === link) return new Response('["LSD",[],{"token":"fresh-anonymous-lsd"}]');
+      const form = new URLSearchParams(options.body);
+      assert.equal(form.get('lsd'), 'fresh-anonymous-lsd');
+      assert.equal(options.headers['x-fb-lsd'], 'fresh-anonymous-lsd');
+      assert.equal(form.has('fb_dtsg'), false);
+      assert.equal(form.has('jazoest'), false);
+      return Response.json(fixture);
+    };
+    const feed = JSON.parse((await run()).output);
+    assert.equal(feed.items.length, fixture.data[connection].edges.length);
+    assert.deepEqual(calls.map(call => call.authenticated), stage === 'page' ? [true, false, false] : [true, true, false, false]);
+    assert.deepEqual(calls.slice(-2).map(call => call.url), [link, 'https://www.instagram.com/graphql/query']);
+  }
+});
+
+test('Instagram 匿名重试失败后保留错误且不循环，网络错误不额外重试', async t => {
+  const original = globalThis.fetch;
+  t.after(() => { globalThis.fetch = original; });
+  for (const [response, code, expected] of [
+    [() => new Response('', { status: 429 }), 'UPSTREAM_RATE_LIMITED', 2],
+    [() => { throw new Error('offline'); }, 'UPSTREAM_FETCH_FAILED', 1],
+  ]) {
+    let calls = 0;
+    globalThis.fetch = async () => { calls++; return response(); };
+    await assert.rejects(run(), error => error.problem.code === code);
+    assert.equal(calls, expected);
+  }
+});
+
 test('Instagram 缺少 LSD 时不发送作品查询，HTTP 200 的 GraphQL 限流保留业务码', async t => {
   const original = globalThis.fetch;
   t.after(() => { globalThis.fetch = original; });
@@ -292,7 +339,7 @@ test('Instagram 缺少 LSD 时不发送作品查询，HTTP 200 的 GraphQL 限�
     assert.match(error.message, /缺少 LSD/);
     return true;
   });
-  assert.equal(calls, 1);
+  assert.equal(calls, 2);
   globalThis.fetch = async url => url === link ? new Response(profile) : Response.json({
     __ar: 1, error: 1357054, payload: null,
   });

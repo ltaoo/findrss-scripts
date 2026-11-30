@@ -218,6 +218,44 @@ test("Cookie、浏览器能力、参数和网络失败均展示对应阶段与�
   }
 });
 
+test("Instagram 巡检遇到 Cookie 登录页 429 后匿名完成，保留两次尝试的诊断", async t => {
+  const root = await mkdtemp(join(tmpdir(), "findrss-instagram-anonymous-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const fixture = await readFile(new URL("./fixtures/instagram_profile.json", import.meta.url), "utf8");
+  const env = { ACCESS_TOKEN: "private-token", SCRIPT_COOKIES: JSON.stringify([
+    { name: "sessionid", value: "rejected-session", domain: ".instagram.com", path: "/", secure: true },
+  ]) };
+  const page = "https://www.instagram.com/katarinabluu/";
+  const login = "https://www.instagram.com/accounts/login/?next=%2Fkatarinabluu%2F";
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    calls.push(url);
+    if (options.headers.Cookie) {
+      assert.equal(options.headers.Cookie, "sessionid=rejected-session");
+      return url === page ? new Response(null, { status: 302, headers: { Location: login } })
+        : new Response("rate limited", { status: 429 });
+    }
+    assert.equal(options.headers["x-csrftoken"], undefined);
+    if (url === page) return new Response('["LSD",[],{"token":"anonymous-lsd"}]');
+    const form = new URLSearchParams(options.body);
+    assert.equal(form.get("lsd"), "anonymous-lsd");
+    assert.equal(form.has("fb_dtsg"), false);
+    return new Response(fixture);
+  });
+  const entry = route_cases(scripts).find(entry => entry.file === "rss/instagram.js" && entry.format === "rss_json");
+  const result = await check_route(origin, entry, {
+    details_dir: root, token: env.ACCESS_TOKEN,
+    fetch_impl: (url, options) => worker.fetch(new Request(url, options), env),
+  });
+  assert.equal(result.output_valid, true, result.error);
+  assert.equal(result.execution, "debug");
+  assert.deepEqual(calls, [page, login, page, "https://www.instagram.com/graphql/query"]);
+  const detail = JSON.parse(await readFile(join(root, result.detail_file), "utf8"));
+  assert.deepEqual(detail.debug.upstream_requests.map(trace => trace.status), [302, 429, 200, 200]);
+  assert.deepEqual(detail.debug.upstream_requests.map(trace => trace.credentials.source), ["script_grant", "script_grant", "none", "none"]);
+  assert.doesNotMatch(JSON.stringify(detail), /rejected-session|private-token|anonymous-lsd/);
+});
+
 test("Detect、正文及图片路由同样展示原始输出，Debug 图片描述不会再抓取二进制", async t => {
   const original = globalThis.fetch;
   t.after(() => { globalThis.fetch = original; });
