@@ -128,7 +128,14 @@ function inspection_results(vm, script) {
             return element("tr", "example-result", {}, [
               ...(first ? [
                 element("th", "route-title", { scope: "rowgroup", rowspan }, [row.request.name || row.path]),
-                element("td", "route-identity", { rowspan }, [element("code", "route-path", {}, [row.path])]),
+                element("td", "route-identity", { rowspan }, [
+                  element("code", "route-path", {}, [row.path]),
+                  ...row.request.fields.filter(field => field.in === "query").map(field =>
+                    element("div", "route-query-parameter", { class: "route-query-parameter" }, [
+                      element("code", "route-query-name", {}, ["?" + field.name]),
+                      element("span", "route-query-description", {}, [field.description]),
+                    ])),
+                ]),
               ] : []),
               element("td", "route-output", {}, [example_card(vm, row.request, example)]),
               element("td", "example-status", {}, [

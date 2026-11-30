@@ -283,3 +283,26 @@ test("页头设置、动态路由配置与保存入口，未巡检路由仍可�
   assert.doesNotMatch(html, /private-id|private-token/);
   assert.match(html, /public-id/);
 });
+
+
+test("巡检路由列展示 query 参数及说明，排除路径参数和 token，无参数时不生成额外内容", () => {
+  const html = render_report_html({ results: [] }, [{
+    file: "rss/query.js", metadata: { kind: "rss", routes: [{
+      route_index: 0, path: "/query/:id", example: "/query/42", parameters: {
+        id: "路径编号", limit: "返回数量，默认 30", full: "false 时仅封面 <说明>", token: "不展示的凭据",
+      },
+    }] },
+  }, { file: "rss/plain.js", metadata: { kind: "rss", routes: [{ route_index: 0, path: "/plain", example: "/plain" }] } }]);
+  const cells = [...html.matchAll(/<td data-n="route-identity"[^>]*>([\s\S]*?)<\/td>/g)].map(match => match[1]);
+  const query = cells.find(cell => cell.includes("/api/rss/query/:id"));
+  assert.ok(query);
+  assert.match(query, /data-n="route-path"/);
+  assert.match(query, /data-n="route-query-name"[^>]*>\?limit<\/code>/);
+  assert.match(query, /data-n="route-query-description"[^>]*>返回数量，默认 30<\/span>/);
+  assert.match(query, /\?full<\/code>/);
+  assert.match(query, /false 时仅封面 &lt;说明&gt;/);
+  assert.doesNotMatch(query, /\?id|\?token|路径编号|不展示的凭据|<说明>/);
+  const plain = cells.find(cell => cell.includes("/api/rss/plain"));
+  assert.ok(plain);
+  assert.doesNotMatch(plain, /route-query-/);
+});
