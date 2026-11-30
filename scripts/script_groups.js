@@ -4,6 +4,7 @@ const definitions = [
   ["long-video", "长视频", ["mgtv", "mango", "iqiyi", "vqq", "qqvideo", "youku", "bilibili", "youtube", "dailymotion"]],
   ["social", "社交与社区", ["weibo", "x", "instagram", "xiaohongshu", "wxmp", "telegram", "zhihu", "douban", "bluesky", "mastodon", "reddit", "tieba", "hupu", "chongbuluo"]],
   ["technology", "科技与开发", ["github", "apple", "hackernews", "v2ex", "producthunt", "lobsters", "devto", "freebuf", "ithome", "sspai", "coolapk", "solidot", "juejin", "36kr", "geekpark"]],
+  ["gallery", "图集", ["civitai"]],
   ["music", "音乐与播客", ["netease", "spotify", "deezer", "lastfm"]],
   ["games-anime", "游戏与动漫", ["steam", "anilist", "bangumi", "bilibili_anime"]],
   ["news", "新闻与资讯", ["baidu", "cankaoxiaoxi", "cls", "fastbull", "gelonghui", "google_news", "ifeng", "jin10", "mktnews", "thepaper", "wallstreetcn", "toutiao", "tencent", "zaobao", "bbc", "reuters", "apnews", "arstechnica", "itmedia", "nhk", "nytimes", "wikipedia"]],
