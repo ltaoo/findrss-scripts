@@ -17,9 +17,11 @@ test("按来源类型聚合，短视频、长视频和全部新增小说书源�
   const novels = JSON.parse(await readFile(new URL("../scripts/novel_sources.json", import.meta.url), "utf8"));
   const files = ["rss/wxchannels.js", "rss/douyin.js", "hot/douyin_hot.js", "rss/kuaishou.js",
     "rss/mgtv.js", "rss/iqiyi.js", "hot/iqiyi_hot.js", "rss/vqq.js", "rss/youku.js",
-    "rss/avmoo.js", "rss/javbus.js", "rss/javlibrary.js", ...novels.map(source => "rss/" + source.key + ".js")];
+    "rss/avmoo.js", "rss/javbus.js", "rss/javlibrary.js", "rss/jabletv.js",
+    "rss/pornhub.js", "rss/xvideos.js", "rss/youporn.js", "rss/redtube.js", "rss/tube8.js", "rss/eporner.js",
+    ...novels.map(source => "rss/" + source.key + ".js")];
   const grouped = group_scripts(files.map(file => ({ file })));
-  assert.deepEqual(grouped.map(group => [group.id, group.scripts.length]), [["short-video", 4], ["long-video", 5], ["novels", 30], ["adult", 3]]);
+  assert.deepEqual(grouped.map(group => [group.id, group.scripts.length]), [["short-video", 4], ["long-video", 5], ["novels", 30], ["adult", 10]]);
   assert.deepEqual(group_scripts([{ file: "rss/unknown.js" }]).map(group => group.id), ["other"]);
 });
 
@@ -27,13 +29,15 @@ test("组内按来源清单排序，小说优先起点、番茄、七猫，同�
   const files = ["rss/qimao.js", "rss/shuhaige.js", "rss/fanqienovel.js", "rss/qidian.js", "rss/69shuba.js",
     "rss/douyin.js", "hot/douyin_hot.js", "rss/kuaishou.js", "rss/wxchannels.js",
     "rss/youku.js", "rss/iqiyi.js", "rss/mgtv.js", "rss/javlibrary.js", "rss/javbus.js", "rss/avmoo.js",
+    "rss/eporner.js", "rss/tube8.js", "rss/redtube.js", "rss/youporn.js", "rss/xvideos.js", "rss/pornhub.js",
     "rss/unknown-z.js", "rss/unknown-a.js"];
   const scripts = files.map(file => ({ file }));
   const grouped = new Map(group_scripts(scripts).map(group => [group.id, group.scripts.map(script => script.file)]));
   assert.deepEqual(grouped.get("short-video"), ["rss/wxchannels.js", "rss/douyin.js", "hot/douyin_hot.js", "rss/kuaishou.js"]);
   assert.deepEqual(grouped.get("long-video"), ["rss/mgtv.js", "rss/iqiyi.js", "rss/youku.js"]);
   assert.deepEqual(grouped.get("novels"), ["rss/qidian.js", "rss/fanqienovel.js", "rss/qimao.js", "rss/69shuba.js", "rss/shuhaige.js"]);
-  assert.deepEqual(grouped.get("adult"), ["rss/avmoo.js", "rss/javbus.js", "rss/javlibrary.js"]);
+  assert.deepEqual(grouped.get("adult"), ["rss/avmoo.js", "rss/javbus.js", "rss/javlibrary.js",
+    "rss/pornhub.js", "rss/xvideos.js", "rss/youporn.js", "rss/redtube.js", "rss/tube8.js", "rss/eporner.js"]);
   assert.deepEqual(grouped.get("other"), ["rss/unknown-z.js", "rss/unknown-a.js"]);
   assert.deepEqual(scripts.map(script => script.file), files);
 });

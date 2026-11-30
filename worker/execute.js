@@ -23,7 +23,7 @@ export function script_configuration(entry, env, debugging = false) {
 
 export async function execute_route(entry, context, env, { metadata, fallback }, signal, timing = null) {
   const browser_enabled = env.BROWSER_ENABLED === true || env.BROWSER_ENABLED === "true";
-  const browser_gated = ["rss/avmoo.js", "rss/javlibrary.js", "rss/ttk.js", "rss/69shuba.js"].includes(entry.file);
+  const browser_gated = ["rss/avmoo.js", "rss/javlibrary.js", "rss/jabletv.js", "rss/ttk.js", "rss/69shuba.js"].includes(entry.file);
   let browser_session;
   let invoked = false;
   let stage = "cookies";
@@ -44,7 +44,7 @@ export async function execute_route(entry, context, env, { metadata, fallback },
       cookies: () => browser_session.cookies, assert_grant: () => {},
       signature_cache: create_signature_cache(env, entry.file === "rss/douyin.js"
         ? create_instabox_signer(env, signal) : undefined) });
-    const bypass = browser_enabled && env.BROWSER_BYPASS_URL && ["rss/javlibrary.js", "rss/ttk.js"].includes(entry.file);
+    const bypass = browser_enabled && env.BROWSER_BYPASS_URL && ["rss/javlibrary.js", "rss/jabletv.js", "rss/ttk.js"].includes(entry.file);
     const navigate = bypass ? create_bypass_navigate(env) : env.BROWSER && (!browser_gated || browser_enabled)
       ? create_puppeteer_navigate(env.BROWSER, undefined, browser_session.navigation)
       : async () => { throw script_error("SOURCE_UNAVAILABLE"); };

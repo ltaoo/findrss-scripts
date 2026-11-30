@@ -11,7 +11,7 @@ export function create_bypass_navigate(env) {
   return async (url, options, evaluate, signal) => {
     let target;
     try { target = new URL(url); } catch { throw script_error("INVALID_PARAMETER"); }
-    if (!["https://www.javlibrary.com", "https://ttks.tw"].includes(target.origin) || target.username || target.password ||
+    if (!["https://www.javlibrary.com", "https://jable.tv", "https://ttks.tw"].includes(target.origin) || target.username || target.password ||
         target.href.length > 8192 || evaluate !== undefined) throw script_error("INVALID_PARAMETER");
     const endpoint = new URL("/html", service);
     endpoint.searchParams.set("url", target.href);

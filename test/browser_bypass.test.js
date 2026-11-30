@@ -30,6 +30,45 @@ test("Python 浏览器保持开关隔离，实际 Worker 路由使用宿主私�
   assert.equal(navigations, 1);
 });
 
+test("Jable.TV 验证请求使用 InstaBox 同一 Python 后端，关闭开关和后端失败时保留错误", async t => {
+  const jable_url = "https://jable.tv/models/e82b22cd3275fd0e569147d82fa1999d/";
+  let navigations = 0, backend_ok = true;
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    if (new URL(url).origin !== env.BROWSER_BYPASS_URL) {
+      assert.equal(String(url), jable_url);
+      assert.equal(new Headers(options.headers).has("x-auth-token"), false);
+      return new Response("challenge", { status: 403 });
+    }
+    navigations++;
+    assert.equal(options.headers["x-auth-token"], env.BROWSER_BYPASS_TOKEN);
+    assert.equal(new URL(url).searchParams.get("url"), jable_url);
+    if (!backend_ok) return new Response("Unavailable", { status: 503 });
+    return response('<title>彩月七緒 出演的AV在線觀看 - Jable.TV</title><div id="list_videos_common_videos_list">' +
+      '<div class="video-img-box"><div class="detail"><h6 class="title"><a href="/videos/test-001/">测试作品</a></h6></div></div></div>', jable_url);
+  });
+  const request = () => new Request("https://feeds.example/api/rss/jabletv/models/e82b22cd3275fd0e569147d82fa1999d", {
+    headers: { Authorization: "Bearer feed-test" },
+  });
+  for (const enabled of [false, "false", undefined]) {
+    const result = await worker.fetch(request(), { ...env, BROWSER_ENABLED: enabled });
+    assert.equal(result.status, 502);
+    assert.equal((await result.json()).code, "UPSTREAM_ACCESS_DENIED");
+  }
+  assert.equal(navigations, 0);
+  const result = await worker.fetch(request(), env);
+  assert.equal(result.status, 200, await result.clone().text());
+  const feed = await result.json();
+  assert.equal(feed.title, "彩月七緒 - Jable.TV 作品");
+  assert.equal(feed.items[0].link, "https://jable.tv/videos/test-001/");
+  assert.equal(navigations, 1);
+  backend_ok = false;
+  const failed = await worker.fetch(request(), env);
+  assert.equal(failed.status, 503);
+  const error = await failed.text();
+  assert.equal(JSON.parse(error).code, "SOURCE_UNAVAILABLE");
+  assert.doesNotMatch(error, /browser-private/);
+});
+
 test("Python 导航拒绝不支持的来源、提取代码、重定向及无效响应，不暴露后端凭据", async t => {
   const navigate = create_bypass_navigate(env);
   t.mock.method(globalThis, "fetch", async () => { assert.fail("不应访问后端"); });
