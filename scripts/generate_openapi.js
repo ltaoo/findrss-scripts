@@ -15,7 +15,7 @@ const script_categories = new Map([
   ["视频", ["rss/bilibili.js", "rss/douyin.js", "rss/hongguo.js", "rss/iqiyi.js", "rss/kuaishou.js", "rss/mgtv.js", "rss/vqq.js", "rss/wxchannels.js", "rss/youku.js", "rss/youtube.js"]],
   ["影视", ["rss/avmoo.js", "rss/javbus.js", "rss/javlibrary.js"]],
   ["社交", ["rss/instagram.js", "rss/telegram.js", "rss/weibo.js", "rss/x.js", "rss/xiaohongshu.js"]],
-  ["社区", ["rss/zhihu.js"]],
+  ["社区", ["rss/civitai.js", "rss/pixiv.js", "rss/zhihu.js"]],
   ["资讯", ["rss/wxmp.js"]],
   ["网页", ["clip/website.js", "detect/website_text.js"]],
   ["天气", ["clip/baidu_weather.js"]],
