@@ -32,6 +32,7 @@
 | [微博](../rss/weibo.js) | `/weibo/u/:uid` | 用户微博及图片、视频；`uid` 为数字用户 ID，需授权 Cookie |
 | [X](../rss/x.js) | `/x/:username` | 用户推文，读取上游返回的一页；用户名的 `@` 可省略，需授权 Cookie |
 | [Instagram](../rss/instagram.js) | `/instagram/:username` | 用户首屏图片、视频与多图作品，保留发布时间；需授权登录 Cookie |
+| [Pixiv](../rss/pixiv.js) | `/pixiv/users/:uid` | 用户插画列表（主页 `/users/:uid` 与 `/illustrations`）；`uid` 为数字 ID，公开 AJAX 接口批量读取标题、封面、标签与发布时间，默认补全多图作品的完整图集；加 `?full=false`（或 `0`）仅返回封面，`?limit=` 控制返回数量（1–100，默认 30） |
 | [Civitai](../rss/civitai.js) | `/civitai/user/:username`、`/civitai/user/:username/images` | 用户模型列表（主页 `/user/:username` 与 `/models?username=`）与图片列表（`/user/:username/images`）；`username` 为用户主页后的名称，模型路由每个模型取最新版本，保留完整预览图集，输出标题、封面、标签、基础模型与下载链接，图片路由按帖子合并图集并补齐分页，按发布时间倒序输出图片、提示词、模型与尺寸并链接到帖子详情页；`?limit=` 控制模型数量或首次扫描的图片数量（1–100，默认 30），同帖图片合并后条目数可能更少，图集不受此数量截断；`?nsfw=false`（或 `0`）仅订阅 SFW 内容，默认包含 NSFW |
 | [抖音](../rss/douyin.js) | `/douyin/user/:sec_uid` | 作者视频与图集；使用主页 `/user/` 后的 `sec_uid`，需授权 Cookie |
 | [快手](../rss/kuaishou.js) | `/kuaishou/profile/:user_id` | 作者最新一页作品；使用主页 `/profile/` 后的 ID，需授权完整登录与验证 Cookie |

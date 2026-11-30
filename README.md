@@ -112,7 +112,7 @@ RSS、Atom、`/api/rss` 与其它入口一样在请求内同步执行脚本，�
 
 Hot、Clip 和 Detect 在各自目录内按来源组织，同源路由集中在一个文件，通过 `routes` 导出。每个文件只列一次。没有明确数字排名的内容保留上游顺序，`rank` 为 `null`；新闻、最新资讯及精选源按实际用途命名。热榜详细字段见 [hot/README.md](hot/README.md)。
 
-### RSS（58 个）
+### RSS（59 个）
 
 | 脚本 | 文件 | 路由示例 | 版本 | 使用要求 |
 | --- | --- | --- | --- | --- |
@@ -126,6 +126,7 @@ Hot、Clip 和 Detect 在各自目录内按来源组织，同源路由集中在�
 | GitHub 发布列表 | [rss/github.js](https://raw.githubusercontent.com/ltaoo/findrss-scripts/refs/heads/master/rss/github.js) | `/github/ltaoo/wx_channels_download/release` | 1.0.0 | 公开来源 |
 | 红果短剧分集 | [rss/hongguo.js](https://raw.githubusercontent.com/ltaoo/findrss-scripts/refs/heads/master/rss/hongguo.js) | `/hongguo/series/7688352674999176254`、`/hongguo/search/总裁` | 1.0.0 | 公开来源；播放走官网公开直链，付费集仅提供预览或不提供直链 |
 | Instagram 用户作品 | [rss/instagram.js](https://raw.githubusercontent.com/ltaoo/findrss-scripts/refs/heads/master/rss/instagram.js) | `/instagram/katarinabluu` | 1.1.4 | 公开账号支持未登录访问；Cookie 授权可选 |
+| Pixiv 用户插画 | [rss/pixiv.js](https://raw.githubusercontent.com/ltaoo/findrss-scripts/refs/heads/master/rss/pixiv.js) | `/pixiv/users/882569` | 1.0.1 | 公开来源；默认读取完整图集，`?full=false` 仅封面，`?limit=` 控制数量 |
 | Civitai 用户模型与图片 | [rss/civitai.js](https://raw.githubusercontent.com/ltaoo/findrss-scripts/refs/heads/master/rss/civitai.js) | `/civitai/user/Lykon`、`/civitai/user/ruanyi/images` | 1.0.1 | 公开来源；模型保留完整预览图，图片按帖子合并并补齐分页；`?nsfw=false` 仅 SFW，`?limit=` 控制数量 |
 | JavBus 演员作品 | [rss/javbus.js](https://raw.githubusercontent.com/ltaoo/findrss-scripts/refs/heads/master/rss/javbus.js) | `/javbus/star/2jv` | 1.0.0 | 可选 Cookie；验证页需同步有效 Cookie 并启用 `use_cookies` |
 | JAVLibrary 演员作品 | [rss/javlibrary.js](https://raw.githubusercontent.com/ltaoo/findrss-scripts/refs/heads/master/rss/javlibrary.js) | `/javlibrary/star/abbds` | 1.2.0 | BROWSER_ENABLED=true；InstaBox 巡检支持 Python 浏览器验证 |
