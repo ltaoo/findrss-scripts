@@ -14,7 +14,7 @@
   <a data-n="documentation-link" href="#更多文档">更多文档</a>
 </p>
 
-本仓库集中维护 [FindRSS](https://github.com/ltaoo/findrss-worker) 的 **140 个采集脚本**，覆盖文章、视频、作者动态、小说章节、排行榜、网页剪藏与内容变化检测。
+本仓库集中维护 [FindRSS](https://github.com/ltaoo/findrss-worker) 的 **149 个采集脚本**，覆盖文章、视频、作者动态、小说章节、排行榜、网页剪藏与内容变化检测。
 
 **已有 FindRSS 站点，复制脚本到后台调试、发布即可使用；需要直接通过 HTTP 调用，可将本仓库独立部署为 Worker。** 独立部署自动加载全部脚本，不包含管理后台、订阅管理或检测历史存储。
 
@@ -22,7 +22,7 @@
 
 | 类型 | 数量 | 用途 | 请求路径前缀 |
 | --- | --- | --- | --- |
-| [RSS](#rss57-个) | 57 | 将文章、视频、动态、章节等转换为订阅源 | `/rss`、`/atom`、`/api/rss`（JSON） |
+| [RSS](#rss66-个) | 66 | 将文章、视频、动态、章节等转换为订阅源 | `/rss`、`/atom`、`/api/rss`（JSON） |
 | [Hot](#hot78-个) | 78 | 获取排行榜、热点、快讯与最新资讯 JSON | `/api/hot`、`/hot` |
 | [Clip 剪藏](#clip-剪藏3-个) | 3 | 提取网页区域或生成卡片，返回包含静态 HTML 的 JSON | `/api/clip`、`/clip` |
 | [Detect 内容检测](#detect-内容检测2-个) | 2 | 采集内容快照，供后台检测任务持续比较变化 | `/api/detect`、`/detect` |
@@ -51,7 +51,7 @@ Cookie 权限声明不代表每条路由都必须登录。YouTube Hot 需要自�
 
 ### 查找脚本与巡检结果
 
-每个类型页签下按短视频、长视频、小说、社交与社区等来源分组，组标题显示当前搜索匹配的脚本数量，点击可展开或收起。AVMOO、JavBus、JAVLibrary 归入「成人影视」，每次打开页面默认收起；其他分组默认展开。切换页签或搜索时保留本次页面中的展开状态。
+每个类型页签下按短视频、长视频、小说、社交与社区等来源分组，组标题显示当前搜索匹配的脚本数量，点击可展开或收起。AVMOO、JavBus、JAVLibrary、Jable.TV、Pornhub、XVideos、YouPorn、RedTube、Tube8、Eporner 归入「成人影视」，每次打开页面默认收起；其他分组默认展开。切换页签或搜索时保留本次页面中的展开状态。
 
 [脚本市场（Script Market）](https://ltaoo.github.io/findrss-scripts/)支持 RSS、Hot、Clip、Detect 分类，以及按名称、文件路径或路由搜索。点击文件路径查看 Raw 源码，使用旁边图标复制地址；卡片按 ScriptExample（脚本实例）显示「实例 成功数/总数 成功」，点击查看巡检结果。每个实例独占一行，相同路由的标题、路径纵向合并；实例名称可点击回填表单，名称右侧的 RSS 图标打开产物；点击结果列的成功或失败状态查看详情，错误原因位于失败状态下方。页面展示最近一次成功发布的巡检快照，实际可用性仍需在自己的环境运行 Debug 确认。
 
@@ -112,7 +112,7 @@ RSS、Atom、`/api/rss` 与其它入口一样在请求内同步执行脚本，�
 
 Hot、Clip 和 Detect 在各自目录内按来源组织，同源路由集中在一个文件，通过 `routes` 导出。每个文件只列一次。没有明确数字排名的内容保留上游顺序，`rank` 为 `null`；新闻、最新资讯及精选源按实际用途命名。热榜详细字段见 [hot/README.md](hot/README.md)。
 
-### RSS（59 个）
+### RSS（66 个）
 
 | 脚本 | 文件 | 路由示例 | 版本 | 使用要求 |
 | --- | --- | --- | --- | --- |
@@ -130,6 +130,13 @@ Hot、Clip 和 Detect 在各自目录内按来源组织，同源路由集中在�
 | Civitai 用户模型与图片 | [rss/civitai.js](https://raw.githubusercontent.com/ltaoo/findrss-scripts/refs/heads/master/rss/civitai.js) | `/civitai/user/Lykon`、`/civitai/user/ruanyi/images` | 1.0.1 | 公开来源；模型保留完整预览图，图片按帖子合并并补齐分页；`?nsfw=false` 仅 SFW，`?limit=` 控制数量 |
 | JavBus 演员作品 | [rss/javbus.js](https://raw.githubusercontent.com/ltaoo/findrss-scripts/refs/heads/master/rss/javbus.js) | `/javbus/star/2jv` | 1.0.0 | 可选 Cookie；验证页需同步有效 Cookie 并启用 `use_cookies` |
 | JAVLibrary 演员作品 | [rss/javlibrary.js](https://raw.githubusercontent.com/ltaoo/findrss-scripts/refs/heads/master/rss/javlibrary.js) | `/javlibrary/star/abbds` | 1.2.0 | BROWSER_ENABLED=true；InstaBox 巡检支持 Python 浏览器验证 |
+| Jable.TV 演员作品 | [rss/jabletv.js](https://raw.githubusercontent.com/ltaoo/findrss-scripts/refs/heads/master/rss/jabletv.js) | `/jabletv/models/e82b22cd3275fd0e569147d82fa1999d` | 1.1.0 | 演员首页作品；验证时启用 BROWSER_ENABLED，InstaBox 巡检支持 Python 浏览器验证 |
+| Pornhub 演员作品 | [rss/pornhub.js](https://raw.githubusercontent.com/ltaoo/findrss-scripts/refs/heads/master/rss/pornhub.js) | `/pornhub/pornstar/abella-danger` | 1.0.0 | 公开来源；演员主页标识，`?page=` 翻页 |
+| XVideos 演员作品 | [rss/xvideos.js](https://raw.githubusercontent.com/ltaoo/findrss-scripts/refs/heads/master/rss/xvideos.js) | `/xvideos/pornstar/abella-danger` | 1.0.0 | 公开来源；演员主页标识，`?page=` 翻页 |
+| YouPorn 演员作品 | [rss/youporn.js](https://raw.githubusercontent.com/ltaoo/findrss-scripts/refs/heads/master/rss/youporn.js) | `/youporn/pornstar/abella-danger` | 1.0.0 | 公开来源；演员主页标识，`?page=` 翻页 |
+| RedTube 演员作品 | [rss/redtube.js](https://raw.githubusercontent.com/ltaoo/findrss-scripts/refs/heads/master/rss/redtube.js) | `/redtube/pornstar/abella-danger` | 1.0.0 | 公开来源；演员主页标识，`?page=` 翻页 |
+| Tube8 演员作品 | [rss/tube8.js](https://raw.githubusercontent.com/ltaoo/findrss-scripts/refs/heads/master/rss/tube8.js) | `/tube8/pornstar/abella-danger` | 1.0.0 | 公开来源；演员主页标识，`?page=` 翻页 |
+| Eporner 演员作品 | [rss/eporner.js](https://raw.githubusercontent.com/ltaoo/findrss-scripts/refs/heads/master/rss/eporner.js) | `/eporner/pornstar/abella-danger` | 1.0.0 | 公开来源；演员主页标识，`?page=` 翻页 |
 | 快手用户作品 | [rss/kuaishou.js](https://raw.githubusercontent.com/ltaoo/findrss-scripts/refs/heads/master/rss/kuaishou.js) | `/kuaishou/profile/3xuxw5yhgr6f4um` | 1.1.2 | Cookie 授权 |
 | 起点中文网章节列表 | [rss/qidian.js](https://raw.githubusercontent.com/ltaoo/findrss-scripts/refs/heads/master/rss/qidian.js) | `/qidian/book/1036526469` | 1.1.0 | Cookie 授权 |
 | 七猫小说章节 | [rss/qimao.js](https://raw.githubusercontent.com/ltaoo/findrss-scripts/refs/heads/master/rss/qimao.js) | `/qimao/book/13030701` | 1.0.2 | 可选 Cookie；章节链接指向官网；TCP 传输兼容折行响应头 |

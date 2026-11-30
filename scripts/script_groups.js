@@ -11,7 +11,7 @@ const definitions = [
   ["other", "其他", []],
   ["novels", "小说", ["qidian", "fanqienovel", "qimao", "qdmm", "jjwxc", "qidianmm", "ciweimao", "gutenberg", "69shuba", "ttk",
     "ibiqugu", "shuhaige", "mcxs", "99wx", "xbiquwk", "ujxsw", "yeudusk", "biquge365", "d8zw", "52bqg", "snxsw", "xbiquge_info", "bqg_info", "quanben5", "dxmwx", "101kks", "fsshu", "xtxxs9", "0xs", "suduguu", "xbiquge_cc", "xiaoshuohu", "ttkan", "xszj", "wxsy", "xhytd", "96dushu", "dongtanxs", "hetushu", "linovelib"]],
-  ["adult", "成人影视", ["avmoo", "javbus", "javlibrary"]],
+  ["adult", "成人影视", ["avmoo", "javbus", "javlibrary", "jabletv", "pornhub", "xvideos", "youporn", "redtube", "tube8", "eporner"]],
 ];
 
 function source_index(script, keys) {

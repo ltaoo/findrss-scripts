@@ -9,6 +9,7 @@ const fixtures = JSON.parse(readFileSync(new URL("./fixtures/script_migration.js
 const cases = [
   { path: "/avmoo/star/abc123", html: () => '<div class="avatar-box"><span class="pb-10">演员</span></div><div id="waterfall">没有影片</div>' },
   { path: "/javlibrary/star/abc123", html: () => '<div id="rightcolumn"><div class="boxtitle">演员的影片</div><div class="videothumblist">没有影片</div></div>' },
+  { path: "/jabletv/models/abc123", html: () => '<title>演员 出演的AV在線觀看 - Jable.TV</title><div id="list_videos_common_videos_list">沒有影片</div>' },
   ...["ttk", "69shuba"].map(file => {
     const fixture = fixtures.find(entry => entry.file === file);
     return { path: "/" + file + "/book/" + fixture.params.book_id,
@@ -16,7 +17,7 @@ const cases = [
   }),
 ];
 
-test("四站仅在 BROWSER_ENABLED 为 true 时导航，关闭或未配置时保留 HTTP 错误", async t => {
+test("五站仅在 BROWSER_ENABLED 为 true 时导航，关闭或未配置时保留 HTTP 错误", async t => {
   let current, launches = 0;
   t.mock.method(globalThis, "fetch", async () => new Response("<title>Just a moment...</title>", { status: 403 }));
   t.mock.method(puppeteer, "launch", async () => {

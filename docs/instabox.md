@@ -19,11 +19,13 @@ instabox stop findrss-checks
 
 机器需要 Node >= 22.19、npm、git、curl、tar、timeout、setsid、Docker、Xvfb（含 xvfb-run / xauth）和免密码 sudo。首次运行下载项目固定的 FindRSS 运行时、npm 依赖，以及 Wrangler 配套的 Chrome；随后保留运行时和浏览器缓存。浏览器由 Wrangler 的本地 Browser Rendering 绑定启动，无需把它设置为 `remote: true`。巡检在 Xvfb 中运行有界面 Chrome（`X_BROWSER_HEADFUL=true`）；启动前仅修正当前 Miniflare 的本地浏览器版本与显示环境传递，不将访问令牌、Cookie 密钥等环境变量传入 Chrome。首次运行下载 Google 官方稳定版，后续复用缓存。
 
-巡检执行环境固定设置 `BROWSER_ENABLED=true`，并通过 Wrangler 的 `--var BROWSER_ENABLED:true` 传入本地 Worker。Avmoo、JAVLibrary、天天看书和 69书吧优先 HTTP 读取，遇到 401/403 或验证页时调用 `RSSScript.navigate(ctx, url, options, evaluate?)` 获取 Chrome 渲染的 HTML；Avmoo 的空应用壳也会触发浏览器读取。该方法复用 `ctx.puppeteer.navigate`，返回 `Result<string>`，保留浏览器错误并拒绝空页面；关闭开关时不调用这四站的浏览器兜底。其他剪藏等浏览器能力不受此开关影响。
+巡检执行环境固定设置 `BROWSER_ENABLED=true`，并通过 Wrangler 的 `--var BROWSER_ENABLED:true` 传入本地 Worker。Avmoo、JAVLibrary、Jable.TV、天天看书和 69书吧优先 HTTP 读取，遇到 401/403 或验证页时调用 `RSSScript.navigate(ctx, url, options, evaluate?)` 获取浏览器渲染的 HTML；Avmoo 的空应用壳也会触发浏览器读取。该方法复用 `ctx.puppeteer.navigate`，返回 `Result<string>`，保留浏览器错误并拒绝空页面；关闭开关时不调用这五站的浏览器兜底。其他剪藏等浏览器能力不受此开关影响。
 
-JAVLibrary 和天天看书的巡检导航使用 [CloudflareBypassForScraping](https://github.com/sarperavci/CloudflareBypassForScraping) 的 Python/DrissionPage/Brave 服务。`scripts/instabox_task.sh` 自动启动固定摘要的镜像，限制为 2 核、2 GiB，只绑定 `127.0.0.1:8802`；容器没有宿主文件挂载，只接收随机生成的服务鉴权令牌。临时私有配置将 `BROWSER_BYPASS_URL` 和 `BROWSER_BYPASS_TOKEN` 传给 Worker，结束时停止容器、删除临时配置并恢复原 `.dev.vars`。这两个配置不注入脚本沙箱；导航仅允许两站的 HTTPS 页面，不执行提取函数，最终内容仍由原 RSS 脚本解析和校验。服务失败返回错误，不返回空订阅。
+JAVLibrary、Jable.TV 和天天看书的巡检导航使用 [CloudflareBypassForScraping](https://github.com/sarperavci/CloudflareBypassForScraping) 的 Python/DrissionPage/Brave 服务。`scripts/instabox_task.sh` 自动启动固定摘要的镜像，限制为 2 核、2 GiB，只绑定 `127.0.0.1:8802`；容器没有宿主文件挂载，只接收随机生成的服务鉴权令牌。临时私有配置将 `BROWSER_BYPASS_URL` 和 `BROWSER_BYPASS_TOKEN` 传给 Worker，结束时停止容器、删除临时配置并恢复原 `.dev.vars`。这两个配置不注入脚本沙箱；导航仅允许三站的 HTTPS 页面（`www.javlibrary.com`、`jable.tv`、`ttks.tw`），不执行提取函数，最终内容仍由原 RSS 脚本解析和校验。服务失败返回错误，不返回空订阅。
 
 手动运行 Worker 时，可通过私有 `.dev.vars` 配置上述两个变量，并启用 `BROWSER_ENABLED=true` 和 `ACCESS_TOKEN`。未配置服务地址时继续使用现有 Chrome 绑定；关闭浏览器开关后不会调用 Python 服务。Python 服务每次使用独立浏览器上下文，本接入不向宿主 KV 写入它的验证 Cookie。Avmoo 的滚动提取和 69书吧继续使用原 Chrome 会话机制。
+
+Jable.TV 的订阅示例为 `/rss/jabletv/models/e82b22cd3275fd0e569147d82fa1999d`。已接入上述回退流程并通过模拟后端测试，尚未进行 InstaBox 实站验证；实际能否通过验证取决于站点响应。该巡检接入不代表 CF 生产 Worker 会自动远程调用 InstaBox 浏览器，生产环境仍须提供自己的浏览器绑定或配置可访问的 Python 服务。
 
 仅将此机器用于巡检。脚本使用 `/data/home/findrss-checks/`，每轮替换其中的 `source/`；保留 `runtime/`、`state/` 和机器上的浏览器缓存，不修改其他项目目录。内存和浏览器进程在关机时结束，KV 与已保存的浏览器验证状态保存在 `state/`。
 
