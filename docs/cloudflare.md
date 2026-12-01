@@ -113,7 +113,7 @@ YouTube 热门视频的 `/youtube/hot/US/0` 是有效路径；`hot/youtube_hot.j
   "hot/youtube_hot.js": { "api_key": "你的 YouTube Data API Key" },
   "hot/tiktok.js": { "advertiser_id": "你的广告账户", "access_token": "你的令牌" },
   "rss/wxmp.js": { "api_url": "https://dhub.funzm.com/api/wxmp/biz/msg/list", "auth_token": "你的接口令牌" },
-  "rss/wxchannels.js": { "api_url": "https://dhub.funzm.com/api/wxchannels/contact/feed/list", "auth_token": "你的接口令牌", "PlayerHostname": "https://你的播放器域名" }
+  "rss/wxchannels.js": { "api_url": "https://dhub.funzm.com/api/wxchannels/contact/feed/list", "auth_token": "你的接口令牌", "detail_url": "https://dhub.funzm.com/api/wxchannels/feed/profile", "PlayerHostname": "https://你的播放器域名/video.html" }
 }
 ```
 
@@ -124,6 +124,40 @@ npx wrangler secret put SCRIPT_COOKIES
 ```
 
 微信脚本将 `api_url` 作为完整接口地址直接 POST，不拼接或修改路径。视频号填写 `https://dhub.funzm.com/api/wxchannels/contact/feed/list`，公众号填写 `https://dhub.funzm.com/api/wxmp/biz/msg/list`。请求体为 `{username,offset}`，`auth_token` 仅通过 `Authorization: Bearer` 请求头发送。FindRSS 后台导入脚本时可通过脚本「配置」填写相同字段。
+
+视频号还必须配置 `detail_url`：填写完整 HTTPS 上游解析接口，不带查询参数、片段或 URL 用户密码。视频号可填写 `https://dhub.funzm.com/api/wxchannels/feed/profile`，按配置的完整地址 GET 请求，只追加作品查询参数；响应采用 wx_channels_download 详情 JSON 格式，复用 `auth_token` 请求头，读取 `code → data.errCode → data.data.BaseResponse.Ret` 及 `data.data.object.objectDesc.media[0]`。列表需提供作品的 `object_nonce_id`（兼容 `objectNonceId`）或加密 `eid`；数字作品 ID 必须与 nonce 一起使用。YouTube 沿用官方 embed 地址，不配置详情接口，也不提供刷新接口。
+
+### 播放前刷新媒体 URL
+
+视频号脚本提供刷新接口，xiaoxunrss 和 Worker 播放器都可在播放前调用。接口按单条作品请求上游，不重新抓取订阅列表、不代理媒体流，也不从共享快照返回旧地址：
+
+| 接口 | 参数 |
+| --- | --- |
+| `GET /wxchannels/media/refresh` | `oid` + `nid`、`eid`、`url` 三选一；`url` 为视频号页面或分享链接 |
+
+接口遵循站点的访问令牌鉴权，使用订阅源已有的凭据请求；采集接口的 `auth_token` 由刷新服务保管。成功响应是 `application/json`，带 `Cache-Control: no-store`：
+
+```json
+{
+  "url": "https://finder.video.qq.com/video?token=fresh",
+  "key": "18446744073709551615",
+  "poster": "https://example.com/cover.jpg",
+  "type": "video/mp4"
+}
+```
+
+```sh
+curl --get 'https://你的脚本站点/wxchannels/media/refresh' \
+  --header "Authorization: Bearer ${ACCESS_TOKEN}" \
+  --data-urlencode 'oid=14819096805414996657' \
+  --data-urlencode 'nid=8609277293449234222_0_146_0_0'
+```
+
+`key` 始终是字符串，未加密视频为空字符串。播放前同时采用返回的 `url` 和 `key`；刷新失败时显示错误或允许重试，不继续使用已失效的直链。视频号需要微信页面已连接，接口返回 HTTP 200 并不等于业务成功。
+
+订阅 JSON 的 `enclosure.resolve_url`、RSS/Atom 媒体节点的 `resolve_url` 属性及正文 iframe 的同名查询参数指向本脚本站点的刷新接口；原有 `url/key` 保留采集时快照，GUID 保持不变。部署后先重新抓取一次订阅，补齐刷新地址和作品定位信息；历史视频若只保存了数字 ID 且缺少 nonce，不能凭数字 ID 自动恢复。直播、图集及 Live Photo 仍沿用现有资源输出。
+
+独立 Worker 构建自动应用 [media-resolver.patch](../scripts/patches/media-resolver.patch)，保留刷新地址，支持返回 JSON 的附加路由，并让 `cache: false` 跳过宿主缓存。仅将脚本导入其他 FindRSS 后台时，宿主也需具备这些运行时支持；该补丁不修改两套播放器的界面或播放内核。
 
 绑定 Cookie KV 或配置 Cookie、脚本配置、设备桥接时必须同时设置 `ACCESS_TOKEN`，否则入口返回 503，避免公开登录态采集结果。Cookie 仅发送给脚本声明的来源、路径和名称，明文不会进入沙箱。路由目录不会返回配置值。所有入口均支持请求头或查询参数传递访问令牌；例如 `http://127.0.0.1:8801/debug/wxmp/wow36kr?token=<ACCESS_TOKEN>`，已有查询参数时用 `&token=`。令牌包含特殊字符时需 URL 编码。请求头存在时优先验证请求头，即使无效也不回退查询令牌。鉴权后移除 `token`，不会将其传入脚本、诊断上下文或 RSS/Atom 的 self URL。URL 仍可能保存在浏览器历史和访问日志中。
 

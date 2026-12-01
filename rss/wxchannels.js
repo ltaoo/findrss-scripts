@@ -1,12 +1,18 @@
 import { utils } from "@findrss/util";
 import { RSSScript, Result } from "@findrss/core";
 
-export const version = "1.2.1";
+export const version = "1.3.0";
 export const config_schema = {
   type: "object",
   additionalProperties: false,
-  required: ["api_url", "auth_token"],
+  required: ["api_url", "auth_token", "detail_url"],
   properties: {
+    detail_url: {
+      type: "string",
+      title: "视频解析接口",
+      description: "完整 HTTPS 上游详情接口，例如 https://tout.funzm.com/api/channels/feed/detail；按填写的完整地址 GET 请求，通过 oid+nid 或 eid 获取最新地址，复用 auth_token 鉴权",
+      pattern: "^https://[^/\\s?#@\\\\:]+(?::[0-9]+)?(?:/[^\\s?#\\\\]*)?$",
+    },
     api_url: {
       type: "string",
       title: "完整接口地址",
@@ -77,23 +83,30 @@ export class WechatChannelsRSS extends RSSScript {
     media,
     cover,
     play_endpoint = WechatChannelsRSS.PLAY_ENDPOINT,
+    resolve_url = "",
   ) {
     const media_url = String(media?.url || "");
-    if (media_url === "") {
+    if (media_url === "" && !resolve_url) {
       return "";
     }
     const video_url = WechatChannelsRSS.media_signed_url(media);
     const decode_key = String(media?.decode_key ?? "");
     return (
       `${play_endpoint}?url=${encodeURIComponent(video_url)}&key=${encodeURIComponent(decode_key)}` +
-      `&poster=${encodeURIComponent(cover)}`
+      `&poster=${encodeURIComponent(cover)}` +
+      (resolve_url ? `&resolve_url=${encodeURIComponent(resolve_url)}` : "")
     );
   }
   static item_source_url(item) {
     const id = String(item?.id ?? "");
-    return id === ""
+    const nonce_id = String(item?.object_nonce_id ?? item?.objectNonceId ?? "");
+    if (id && nonce_id) {
+      return `https://channels.weixin.qq.com/web/pages/feed?oid=${encodeURIComponent(id)}&nid=${encodeURIComponent(nonce_id)}`;
+    }
+    const eid = String(item?.encrypted_objectid || item?.eid || id);
+    return eid === ""
       ? ""
-      : `https://channels.weixin.qq.com/web/pages/feed?eid=${encodeURIComponent(id)}`;
+      : `https://channels.weixin.qq.com/web/pages/feed?eid=${encodeURIComponent(eid)}`;
   }
   static html_attribute_escape(value) {
     return String(value ?? "")
@@ -113,6 +126,7 @@ export class WechatChannelsRSS extends RSSScript {
     username,
     public_origin = "",
     play_endpoint = WechatChannelsRSS.PLAY_ENDPOINT,
+    refresh_endpoint = "",
   ) {
     const contact =
       data.contact && typeof data.contact === "object" ? data.contact : {};
@@ -136,8 +150,22 @@ export class WechatChannelsRSS extends RSSScript {
           }
         : WechatChannelsRSS.feed_media(item);
       const cover_url = WechatChannelsRSS.media_cover_url(item);
+      const source_url = WechatChannelsRSS.item_source_url(item);
+      const nonce_id = String(item?.object_nonce_id ?? item?.objectNonceId ?? "");
+      const eid = String(item?.encrypted_objectid || item?.eid || (/^[0-9]+$/.test(String(item?.id ?? "")) ? "" : item?.id || ""));
+      let resolve_url = "";
+      // shortcut: 仅刷新普通视频；需要刷新直播或 Live Photo 时接入对应详情接口。
+      if (is_video && !is_live && refresh_endpoint) {
+        if (nonce_id) {
+          resolve_url = `${refresh_endpoint}?oid=${encodeURIComponent(item.id)}&nid=${encodeURIComponent(nonce_id)}`;
+        } else if (eid) {
+          resolve_url = `${refresh_endpoint}?eid=${encodeURIComponent(eid)}`;
+        } else {
+          throw new Error("视频号视频缺少 object_nonce_id 或 eid，无法在播放时重新解析");
+        }
+      }
       const play_url = is_video
-        ? WechatChannelsRSS.media_play_url(media, cover_url, play_endpoint)
+        ? WechatChannelsRSS.media_play_url(media, cover_url, play_endpoint, resolve_url)
         : "";
       const decode_key = is_video ? String(media?.decode_key ?? "") : "";
       const gallery =
@@ -146,7 +174,6 @@ export class WechatChannelsRSS extends RSSScript {
               return value && Number(value.media_type ?? 2) === 2 && value.url;
             })
           : [];
-      const source_url = WechatChannelsRSS.item_source_url(item);
       const guid = String(item?.id ?? "");
       const publish_time = Number(item?.createtime);
       return {
@@ -190,9 +217,10 @@ export class WechatChannelsRSS extends RSSScript {
           play_url === ""
             ? undefined
             : {
-                url: WechatChannelsRSS.media_signed_url(media),
+                url: WechatChannelsRSS.media_signed_url(media) || source_url,
                 type: is_live ? "video/x-flv" : "video/mp4",
                 key: decode_key,
+                ...(resolve_url ? { resolve_url } : {}),
               },
       };
     });
@@ -287,6 +315,11 @@ export class WechatChannelsRSS extends RSSScript {
       for (const item of data.object) {
         const id = utils.identity(item?.id);
         if (id.error) return id;
+        const nonce_id = item?.object_nonce_id ?? item?.objectNonceId;
+        if (nonce_id !== undefined) {
+          const nonce = utils.identity(nonce_id);
+          if (nonce.error) return nonce;
+        }
       }
       return Result.Ok(
         WechatChannelsRSS.build_channel(
@@ -294,15 +327,73 @@ export class WechatChannelsRSS extends RSSScript {
           username,
           ctx.public_origin,
           ctx.config?.PlayerHostname?.trim() || WechatChannelsRSS.PLAY_ENDPOINT,
+          (ctx.public_origin || "") + "/wxchannels/media/refresh",
         ),
       );
     } catch (error) {
       return Result.Err(error, error?.code ?? "UPSTREAM_INVALID_RESPONSE");
     }
   }
+  static async refresh(ctx) {
+    try {
+      const oid = String(ctx.query?.oid || "").trim();
+      const nid = String(ctx.query?.nid || "").trim();
+      const eid = String(ctx.query?.eid || "").trim();
+      const source_url = String(ctx.query?.url || "").trim();
+      let query;
+      if (oid && nid) {
+        if (!/^[A-Za-z0-9_+/=-]{1,512}$/.test(oid) || !/^[A-Za-z0-9_-]{1,128}$/.test(nid)) {
+          return Result.Err("oid 或 nid 无效", "INVALID_PARAMETER");
+        }
+        query = "oid=" + encodeURIComponent(oid) + "&nid=" + encodeURIComponent(nid);
+      } else if (eid) {
+        if (!/^[A-Za-z0-9_+/=-]{1,512}$/.test(eid) || /^[0-9]+$/.test(eid)) {
+          return Result.Err("eid 必须是加密作品 ID，数字 oid 需配合 nid", "INVALID_PARAMETER");
+        }
+        query = "eid=" + encodeURIComponent(eid);
+      } else if (source_url && /^https:\/\/(?:channels\.weixin\.qq\.com\/(?:web\/pages\/feed|finder-preview\/pages\/sph)|weixin\.qq\.com\/sph\/)[^\s\\<>"']*$/.test(source_url)) {
+        query = "url=" + encodeURIComponent(source_url);
+      } else {
+        return Result.Err("必须提供 oid+nid、eid 或视频号页面 url", "INVALID_PARAMETER");
+      }
+      const response = await utils.request_text(ctx, ctx.config.detail_url + "?" + query, {
+        timeout_ms: 60000, transport: "tcp",
+        headers: { Authorization: "Bearer " + ctx.config.auth_token, "Cache-Control": "no-cache" },
+      });
+      if (response.error) return response;
+      let object = JSON.parse(response.data);
+      for (let depth = 0; depth < 5; depth++) {
+        if (!object || typeof object !== "object" || Array.isArray(object)) throw new Error("视频号详情响应无效");
+        for (const code of [object.code, object.errCode, object.BaseResponse?.Ret]) {
+          if (code !== undefined && Number(code) !== 0) throw new Error("视频号详情接口拒绝请求");
+        }
+        if (object.objectDesc || object.object_desc) break;
+        object = object.object || object.data;
+      }
+      const desc = object?.objectDesc || object?.object_desc;
+      const media = desc?.media?.[0];
+      if (!media || Number(desc.mediaType ?? desc.media_type ?? media.mediaType ?? media.media_type ?? 4) !== 4) {
+        throw new Error("视频号详情中没有可播放的视频");
+      }
+      if (/^[0-9]+$/.test(oid)) {
+        const id = utils.identity(object.id);
+        if (id.error || id.data !== oid) throw new Error("视频号详情作品 ID 不匹配");
+      }
+      const url = String(media.url || "") + String(media.urlToken ?? media.url_token ?? media.token ?? "");
+      if (!/^https:\/\/[^/?#@\s\\<>"']+(?:[/?#][^\s\\<>"']*)?$/.test(url)) throw new Error("视频号详情返回了无效的媒体 URL");
+      const raw_key = media.decodeKey ?? media.decode_key ?? "";
+      const key = String(raw_key);
+      if (typeof raw_key === "number" && !Number.isSafeInteger(raw_key) || key && (!/^(?:0x[0-9a-f]+|[0-9]+)$/i.test(key) || BigInt(key) > 0xffffffffffffffffn)) {
+        throw new Error("视频号详情返回了无效的解密密钥");
+      }
+      return Result.Ok({ url, key, poster: String(media.coverUrl || media.cover_url || media.thumbUrl || media.thumb_url || ""), type: "video/mp4" });
+    } catch (error) {
+      return Result.Err(error, error?.code ?? "UPSTREAM_INVALID_RESPONSE");
+    }
+  }
 }
 const script = new WechatChannelsRSS();
-export const route = {
+export const routes = [{
   path: "/wxchannels/:account",
   name: "微信视频号",
   example_name: "富贵姨姨",
@@ -315,6 +406,18 @@ export const route = {
     offset: "分页游标，默认为空",
   },
   description:
-    "获取视频号指定作者的视频、图集、Live Photo 与直播列表；视频条目的 enclosure 是 url + token 原始视频地址，并把解密密钥单列在 enclosure.key；content 是播放页 iframe（结构化视频资源缺失时的回退）",
+    "获取视频号指定作者的视频、图集、Live Photo 与直播列表；视频通过 enclosure.resolve_url 在播放时解析最新地址和密钥，url/key 保留采集时快照；需配置 detail_url 并使用支持 resolve_url 的播放器",
   handler: (ctx) => script.run(ctx),
-};
+}, {
+  path: "/wxchannels/media/refresh",
+  name: "视频号播放地址刷新",
+  url: "channels.weixin.qq.com",
+  maintainers: ["findrss"],
+  example: "/wxchannels/media/refresh?oid=14819096805414996657&nid=8609277293449234222_0_146_0_0",
+  example_name: "视频号视频详情",
+  response_type: "json",
+  cache: false,
+  parameters: { oid: "作品 ID，与 nid 配合", nid: "作品 nonce ID，保留完整字符串", eid: "加密作品 ID", url: "视频号页面或分享链接，与 oid+nid、eid 三选一" },
+  description: "播放前按单条作品实时刷新，返回 {url,key,poster,type}；不使用订阅快照或共享响应缓存，不代理媒体流",
+  handler: (ctx) => WechatChannelsRSS.refresh(ctx),
+}];

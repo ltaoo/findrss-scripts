@@ -1,0 +1,91 @@
+diff --git a/server/domain/feed_format.js b/server/domain/feed_format.js
+--- a/server/domain/feed_format.js
++++ b/server/domain/feed_format.js
+@@ -100,7 +100,7 @@
+     length = trimmed(value.length);
+   }
+   // `key` 是解密密钥（视频号播放链接约定）：渲染成附件上的同名属性，阅读端优先读它。
+-  return { url, type: trimmed(value.type), length, key: trimmed(value.key) };
++  return { url, type: trimmed(value.type), length, key: trimmed(value.key), resolve_url: trimmed(value.resolve_url) };
+ }
+ 
+ /** `video` 快捷写法：等价 enclosure { type: "video/mp4" }。 */
+@@ -181,6 +181,7 @@
+     type: normalized.type,
+     length: normalized.length,
+     key: normalized.key,
++    resolve_url: normalized.resolve_url || "",
+   });
+   return Object.freeze({
+     ...state,
+@@ -191,7 +192,8 @@
+       if (state.type.startsWith("audio/")) return "audio";
+       return "";
+     },
+-    toValue: () => ({ url: state.url, type: state.type, length: state.length, key: state.key }),
++    toValue: () => ({ url: state.url, type: state.type, length: state.length, key: state.key,
++      ...(state.resolve_url ? { resolve_url: state.resolve_url } : {}) }),
+   });
+ }
+ 
+@@ -402,6 +404,7 @@
+   if (enclosure.length !== "") attrs += ' length="' + escape_attr(enclosure.length) + '"';
+   // 非标准属性，但两端都是自己的实现：阅读端 extract_video 优先读它（见 packages/feed-fetch）。
+   if (enclosure.key !== "") attrs += ' key="' + escape_attr(enclosure.key) + '"';
++  if (enclosure.resolve_url) attrs += ' resolve_url="' + escape_attr(enclosure.resolve_url) + '"';
+   return attrs;
+ }
+ 
+diff --git a/server/infra/script_sources.js b/server/infra/script_sources.js
+--- a/server/infra/script_sources.js
++++ b/server/infra/script_sources.js
+@@ -352,11 +352,15 @@
+   }
+   if (typeof entry.description !== "string") { throw new Error("route.description 必须是字符串"); }
+ 
++  if (entry.response_type !== undefined && entry.response_type !== "json") throw new Error("route.response_type 仅支持 json");
++  if (entry.cache !== undefined && typeof entry.cache !== "boolean") throw new Error("route.cache 必须是布尔值");
+   if (entry.public !== undefined && typeof entry.public !== "boolean") throw new Error("route.public 必须是布尔值");
+   return {
+     // 旧脚本的 type 仅用于兼容公开性，不参与注册或路由选择。
+     public: entry.public === undefined ? entry.type === "image_proxy" : entry.public,
+     route_index,
++    ...(entry.response_type === undefined ? {} : { response_type: entry.response_type }),
++    ...(entry.cache === undefined ? {} : { cache: entry.cache }),
+     allowed_hosts: entry.allowed_hosts,
+     path: entry.path,
+     name: entry.name,
+diff --git a/server/lib/script_output.js b/server/lib/script_output.js
+--- a/server/lib/script_output.js
++++ b/server/lib/script_output.js
+@@ -1,6 +1,7 @@
+ import { image_proxy_descriptor } from "./image_proxy.js";
+ 
+ export function script_output(route, value) {
++  if (route.response_type === "json") return { body: JSON.stringify(value), content_type: "application/json; charset=utf-8" };
+   if (value && typeof value === "object" && !Array.isArray(value)) {
+     if (["img", "video", "audio"].includes(value.kind)) {
+       if (route.allowed_hosts?.length) return { kind: value.kind, descriptor: image_proxy_descriptor(route, value) };
+diff --git a/server/service/durable_object/scripts.js b/server/service/durable_object/scripts.js
+--- a/server/service/durable_object/scripts.js
++++ b/server/service/durable_object/scripts.js
+@@ -1518,16 +1518,16 @@
+         }
+         return result;
+       };
+-      const { output, invoked, cached, lines, upstream_requests, cookie_accesses, rendered, assert_current } = debug_request || format === "detect" || metadata.kind === "detect"
++      const { output, invoked, cached, lines, upstream_requests, cookie_accesses, rendered, assert_current } = debug_request || format === "detect" || metadata.kind === "detect" || metadata.cache === false
+         ? await produce()
+         : await this.ports.route_cache.run(cache_key, Date.now(), produce, { force: refresh, signal });
+       cookie_access?.assert_grant();
+       if (raw_request) {
+         return {
+-          raw: JSON.parse(output), route: { allowed_hosts: metadata.allowed_hosts },
++          raw: JSON.parse(output), route: { allowed_hosts: metadata.allowed_hosts, response_type: metadata.response_type },
+           assert_current: () => { assert_current?.(); cookie_access?.assert_grant(); },
+           version: String(selected.row.route) + ":" + selected.row.updated_at + ":" + metadata.route_index,
+-          headers: { "Cache-Control": format === "detect" || metadata.kind === "detect" ? "no-store" : public_route ? "public, max-age=120" : directory_private ? "private, no-cache" : "private, max-age=60",
++          headers: { "Cache-Control": format === "detect" || metadata.kind === "detect" || metadata.cache === false ? "no-store" : public_route ? "public, max-age=120" : directory_private ? "private, no-cache" : "private, max-age=60",
+             "X-Api-RSS-Cache": cached ? "hit" : "miss", ...charge_access() },
+         };
+       }

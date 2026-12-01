@@ -150,7 +150,7 @@ test('迁移脚本透传请求失败 Result，不把错误当作空列表成功�
 const test_routes = typeof routes === 'undefined' ? [route] : routes;
 for (const test_route of test_routes) {
   const handler = test_route.handler;
-  test_route.handler = ctx => handler({ ...ctx, config: { api_key: 'fixture', advertiser_id: 'fixture', access_token: 'fixture', api_url: 'https://api.example.test', auth_token: 'fixture' },
+  test_route.handler = ctx => handler({ ...ctx, config: { api_key: 'fixture', advertiser_id: 'fixture', access_token: 'fixture', api_url: 'https://api.example.test', auth_token: 'fixture', detail_url: 'https://resolver.example/parse' },
     fetchText: async () => Result.Err('请求失败', 'UPSTREAM_TIMEOUT'),
     invoke: async () => Result.Err('设备不可用', 'DEVICE_UNAVAILABLE'),
     cookies: { get: async () => Result.Ok({ id: 'fixture-cookie' }) },

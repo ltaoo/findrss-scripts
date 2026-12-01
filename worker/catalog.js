@@ -22,6 +22,7 @@ const prefixes = {
 
 // 图片代理和 RSS 正文页属于附加路由，没有对应的 kind 命名空间，只在脚本声明路径直接访问。
 function auxiliary_format(kind, route) {
+  if (route.response_type === "json") return "json";
   if (route.allowed_hosts) return "image";
   if (kind === "rss" && route.public) return "html";
   return "";

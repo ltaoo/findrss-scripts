@@ -237,6 +237,12 @@ export function parse_response(entry, content_type, bytes) {
 
 export function check_output(entry, value) {
   if (entry.format === "image") return;
+  if (entry.format === "json") {
+    http_url(value.url);
+    assert.equal(typeof value.key, "string", "视频密钥必须为字符串");
+    assert.match(value.type, /^video\//, "刷新接口须返回视频资源");
+    return;
+  }
   if (entry.format === "html") {
     assert.doesNotMatch(
       value,
