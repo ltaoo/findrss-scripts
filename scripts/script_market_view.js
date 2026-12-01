@@ -199,12 +199,12 @@ function request_dialog(vm) {
           element("span", "request-status", { class: "form-status", role: "status" }, [watch(() => model.request_status || (model.request ? model.request_output.error : ""))]),
         ]),
       ], { onSubmit(event) { event.preventDefault(); model.save_request(); } }),
-      ...[["url", "GET URL", "复制 URL"], ["curl", "POST curl", "复制 curl"]].map(([kind, title, copy_label]) =>
-        element("section", "request-" + kind + "-section", { class: "request-output" }, [
+      ...[["url", "GET URL", "复制 URL"], ["rss_url", "RSS URL", "复制 RSS URL"], ["curl", "POST curl", "复制 curl"]].map(([kind, title, copy_label]) =>
+        element("section", "request-" + kind + "-section", { class: "request-output", hidden: computed(output, value => kind === "rss_url" && !value.rss_url) }, [
           element("h3", "request-" + kind + "-title", {}, [title]),
           element("pre", "request-" + kind, { class: "command" }, [computed(output, value => value[kind])]),
           element("div", "request-" + kind + "-actions", { class: "form-actions" }, [
-            element("button", "copy-request-" + kind, { class: "button", "data-request-copy": kind, disabled: watch(() => model.copying || !model.request_output.url) }, [copy_label], { onClick: () => model.copy_request(kind) }),
+            element("button", "copy-request-" + kind, { class: "button", "data-request-copy": kind, disabled: watch(() => model.copying || !model.request_output[kind]) }, [copy_label], { onClick: () => model.copy_request(kind) }),
             ...(kind === "url" ? [element("button", "copy-request-debug-url", { class: "button", "data-request-copy": "debug_url", disabled: watch(() => model.copying || !model.request_output.debug_url) }, ["复制 Debug 链接"], { onClick: () => model.copy_request("debug_url") })] : []),
             ...(kind === "url" ? [element("a", "open-request-url", { target: "_blank", rel: "noopener noreferrer", href: computed(output, value => value.url || undefined), hidden: computed(output, value => !value.url) }, ["打开 URL"])] : []),
           ]),

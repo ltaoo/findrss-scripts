@@ -149,12 +149,14 @@ export function create_market_model(scripts, write_clipboard, storage) {
         for (const [name, value] of Object.entries(request.query)) url.searchParams.set(name, value);
         if (token) url.searchParams.set("token", token);
         const debug_url = new URL(baseURL + "/debug" + request.path.slice(this.request.prefix.length) + url.search);
+        const rss_url = this.request.file.startsWith("rss/") && ["/rss", "/atom", "/api/rss"].includes(this.request.prefix)
+          ? new URL(baseURL + "/rss" + request.path.slice(this.request.prefix.length) + url.search).href : "";
         const quote = value => "'" + value.replace(/'/g, "'\"'\"'") + "'";
         const curl = ["curl --request POST " + quote(post_url.href),
           ...(token ? ["--header " + quote("Authorization: Bearer " + token)] : []),
           "--header 'Content-Type: application/json'", "--data-raw " + quote(JSON.stringify(request.query))].join(" \\\n  ");
-        return { url: url.href, debug_url: debug_url.href, curl, error: "" };
-      } catch (error) { return { url: "", debug_url: "", curl: "", error: error.message }; }
+        return { url: url.href, rss_url, debug_url: debug_url.href, curl, error: "" };
+      } catch (error) { return { url: "", rss_url: "", debug_url: "", curl: "", error: error.message }; }
     },
     save_request() {
       this.message = "";
@@ -188,8 +190,8 @@ export function create_market_model(scripts, write_clipboard, storage) {
     },
     copy_request(kind) {
       const output = this.request_output;
-      const labels = { url: "GET URL", debug_url: "Debug 链接", curl: "curl 命令" };
-      if (!Object.hasOwn(labels, kind) || output.error) return;
+      const labels = { url: "GET URL", rss_url: "RSS URL", debug_url: "Debug 链接", curl: "curl 命令" };
+      if (!Object.hasOwn(labels, kind) || output.error || !output[kind]) return;
       return this.copy_text(output[kind], labels[kind]);
     },
     get kind_scripts() {

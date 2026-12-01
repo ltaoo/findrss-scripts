@@ -379,6 +379,7 @@ test("生成 GET URL 和可执行的 POST curl，编码参数，安全引用 she
   const debug_url = new URL(output.debug_url);
   assert.equal(debug_url.pathname, "/prefix/debug/example/123/%E4%B8%8A%E6%B5%B7");
   assert.equal(debug_url.search, url.search);
+  assert.equal(output.rss_url, output.url);
   const args = execFileSync("/bin/sh", ["-c", 'curl() { printf "%s\\0" "$@"; }; ' + output.curl]).toString().split("\0").slice(0, -1);
   assert.deepEqual(args, ["--request", "POST", "https://worker.example/prefix/rss/example/123/%E4%B8%8A%E6%B5%B7", "--header",
     "Authorization: Bearer " + model.settings.token, "--header", "Content-Type: application/json", "--data-raw", JSON.stringify({ limit: "10", search })]);
@@ -386,6 +387,9 @@ test("生成 GET URL 和可执行的 POST curl，编码参数，安全引用 she
   assert.equal(copied, output.curl);
   await model.copy_request("url");
   assert.equal(copied, output.url);
+  await model.copy_request("rss_url");
+  assert.equal(copied, output.rss_url);
+  assert.equal(model.message, "已复制RSS URL");
   await model.copy_request("debug_url");
   assert.equal(copied, output.debug_url);
   assert.equal(model.message, "已复制Debug 链接");
@@ -405,9 +409,10 @@ test("生成 GET URL 和可执行的 POST curl，编码参数，安全引用 she
   model.set_route_value("id", "");
   assert.match(model.request_output.error, /请填写 id/);
   assert.equal(model.request_output.debug_url, "");
+  assert.equal(model.request_output.rss_url, "");
 });
 
-test("Debug 链接使用脚本声明路由，全部访问别名保持同一 Debug 地址，保留声明中的同名前缀", async t => {
+test("Debug 和 RSS 链接统一访问别名，保留声明中的同名前缀，非订阅路由不生成 RSS", async t => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   for (const kind of ["rss", "hot", "clip", "detect"]) {
     const paths = ["/bilibili/:id/dynamic", "/rss/example/:id", "/img/example/:id"];
@@ -424,9 +429,16 @@ test("Debug 链接使用脚本声明路由，全部访问别名保持同一 Debu
       await model.copy_request("debug_url");
       const declared_path = paths.find(path => route.path === route.prefix + path);
       assert.equal(copied, "https://worker.example/debug" + declared_path.replace(":id", "42") + "?q=%E4%B8%8A%E6%B5%B7");
+      const debug_url = copied;
+      const rss_url = kind === "rss" && !declared_path.startsWith("/img/")
+        ? "https://worker.example/rss" + declared_path.replace(":id", "42") + "?q=%E4%B8%8A%E6%B5%B7" : "";
+      assert.equal(model.request_output.rss_url, rss_url);
+      await model.copy_request("rss_url");
+      assert.equal(copied, rss_url || debug_url);
       model.set_route_value("id", "");
       await model.copy_request("debug_url");
       assert.equal(model.request_output.debug_url, "");
+      assert.equal(model.request_output.rss_url, "");
     }
   }
 });
