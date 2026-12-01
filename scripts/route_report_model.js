@@ -13,7 +13,7 @@ const example_path = value => {
 
 export function route_report_model(report, catalog) {
   if (!report || !Array.isArray(report.results)) throw new Error("巡检报告缺少 results 数组");
-  const report_prefix = report.mode === "dev" ? "./" : raw_url("route-reports", "reports/");
+  const report_prefix = report.mode === "dev" ? "./" : "https://ltaoo.github.io/findrss-scripts/";
   const scripts = new Map((catalog || report.scripts || []).map(script => [script.file, script]));
   const groups = new Map();
   for (const result of report.results) {
@@ -25,7 +25,8 @@ export function route_report_model(report, catalog) {
       const link = (directory, file, label) => {
         if (typeof file !== "string" || /[\\?#\u0000-\u001f]/.test(file)
           || file.split("/").some(part => !part || part === "." || part === "..")) return null;
-        return { url: report_prefix + encode_path(directory + "/" + file), label };
+        return { url: report_prefix + encode_path(directory + "/" + file)
+          + (directory === "responses" && report.mode !== "dev" ? ".txt" : ""), label };
       };
       const artifact = sample.output_valid ? link("responses", sample.output_file, "查看产物") : null;
       const detail = link("details", sample.detail_file, "查看详情");

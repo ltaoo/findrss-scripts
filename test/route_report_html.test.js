@@ -192,7 +192,7 @@ test("目录元数据安全转义，不将脚本源码或配置嵌入页面", ()
   assert.ok(data.scripts.every(script => !("source" in script)));
 });
 
-test("通过样本在新窗口打开产物 Raw 链接，失败样本和不安全路径不生成链接", () => {
+test("通过样本在新窗口打开产物 Pages 文本链接，失败样本和不安全路径不生成链接", () => {
   const html = render_report_html({ results: [
     { ...passed, file: "rss/example.js", path: "/rss/example", format: "rss", output_file: "rss/example.xml" },
     { ...passed, file: "rss/example.js", path: "/samples", format: "hot", output_valid: false, samples: [
@@ -201,24 +201,24 @@ test("通过样本在新窗口打开产物 Raw 链接，失败样本和不安全
       ...["../private.json", "/absolute.json", "a/../private.json", "a\\private.json", "a.json?secret=1"].map(output_file => ({ ...passed, output_file })),
     ] },
   ] });
-  assert.match(html, /data-n="artifact-link"[^>]*href="https:\/\/raw.githubusercontent.com\/ltaoo\/findrss-scripts\/refs\/heads\/route-reports\/reports\/responses\/rss\/example.xml" target="_blank" rel="noopener noreferrer"/);
-  assert.match(html, /responses\/hot\/a%20%2520.json"[^>]*aria-label="查看产物"[^>]*><svg data-n="artifact-rss-icon"/);
+  assert.match(html, /data-n="artifact-link"[^>]*href="https:\/\/ltaoo.github.io\/findrss-scripts\/responses\/rss\/example.xml.txt" target="_blank" rel="noopener noreferrer"/);
+  assert.match(html, /responses\/hot\/a%20%2520.json.txt"[^>]*aria-label="查看产物"[^>]*><svg data-n="artifact-rss-icon"/);
   assert.equal([...html.matchAll(/<a data-n="artifact-link"/g)].length, 2);
   assert.doesNotMatch(html, /data-n="artifact-example"|查看产物 \d/);
   assert.doesNotMatch(html, /private-query-value|failed.json|private.json|absolute.json|secret=1/);
   assert.doesNotMatch(html, /<iframe|artifact-dialog|open_artifact/);
 });
 
-test("dev 产物使用本地 prefix，release 和旧报告使用 Raw prefix，路径均安全编码", () => {
+test("dev 产物使用本地 prefix，release 和旧报告使用 Pages prefix，路径均安全编码", () => {
   for (const mode of ["dev", "release", undefined]) {
     const html = render_report_html({ mode, results: [{ ...passed, file: "rss/example.js", path: "/example", samples: [
       { ...passed, output_file: "rss/测试 a %20(1).xml" },
       { ...passed, output_file: "../private.json" },
       { ...passed, output_valid: false, output_file: "failed.json" },
     ] }] });
-    const prefix = mode === "dev" ? "./" : "https://raw.githubusercontent.com/ltaoo/findrss-scripts/refs/heads/route-reports/reports/";
+    const prefix = mode === "dev" ? "./" : "https://ltaoo.github.io/findrss-scripts/";
     assert.equal(html.match(/<a data-n="artifact-link"[^>]*href="([^"]+)"/)[1],
-      prefix + "responses/rss/%E6%B5%8B%E8%AF%95%20a%20%2520%281%29.xml");
+      prefix + "responses/rss/%E6%B5%8B%E8%AF%95%20a%20%2520%281%29.xml" + (mode === "dev" ? "" : ".txt"));
     assert.equal([...html.matchAll(/<a data-n="artifact-link"/g)].length, 1);
     assert.doesNotMatch(html, /private.json|failed.json/);
   }
@@ -232,7 +232,7 @@ test("成功与失败样本各自显示详情 JSON，产物和详情对应同一
         { output_valid: false, error: "HTTP 503", detail_file: "api/rss/测试 two.json", example: "/api/rss/two" },
         ...["../private.json", "/absolute.json", "a/../private.json", "a\\private.json", "a.json?secret=1", "a.json#part"].map(detail_file => ({ ...passed, detail_file })),
       ] }] });
-    const prefix = mode === "dev" ? "./" : "https://raw.githubusercontent.com/ltaoo/findrss-scripts/refs/heads/route-reports/reports/";
+    const prefix = mode === "dev" ? "./" : "https://ltaoo.github.io/findrss-scripts/";
     const links = [...html.matchAll(/<a data-n="detail-link"[^>]*href="([^"]+)" target="_blank" rel="noopener noreferrer"[^>]*>([^<]+)<\/a>/g)];
     assert.deepEqual(links.map(match => [match[1], match[2]]), [
       [prefix + "details/api/rss/one.json", "成功"],

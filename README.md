@@ -304,7 +304,7 @@ GitHub Actions 在推送、PR 时运行夹具测试和 Wrangler 打包检查；�
 
 首次发布脚本市场时，在 **Settings → Pages → Source** 选择 **GitHub Actions**。检查样本维护在 [`.github/route-checks.json`](.github/route-checks.json)，仅供巡检读取，修改样本无需重新部署 Worker。
 
-JSON / Markdown / HTML 报告、脚本图标及 HTTP 2xx 路由的原始响应正文保存到独立的 [`route-reports` 分支](https://github.com/ltaoo/findrss-scripts/tree/route-reports)，并保留 Actions artifact；正文按实际请求路径存入 `reports/responses/`。分支 README 按脚本展示版本、图标、成功／失败及失败原因，HTML 发布到脚本市场。
+JSON / Markdown / HTML 报告、脚本图标及 HTTP 2xx 路由的原始响应正文通过 [GitHub Pages](https://ltaoo.github.io/findrss-scripts/) 发布，并保留 Actions artifact；正文按实际请求路径存入 `reports/responses/`，Debug 详情存入 `reports/details/`。`reports/` 已加入 `.gitignore`，生成报告不提交到 Git，避免历史持续膨胀。
 
 本地可用 `npm run build && npm run check:local` 对 `npm run dev` 的 `http://127.0.0.1:8801` 运行同一巡检；回环地址会自动读取 `.dev.vars` 中的 `ACCESS_TOKEN`，其他端口和地址通过 `CHECK_BASE_URL` 指定。
 

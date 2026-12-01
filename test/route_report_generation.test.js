@@ -100,9 +100,9 @@ globalThis.fetch = async url => {
   assert.match(html, /responses\/configured\/one.json/);
   assert.equal([...html.matchAll(/<button data-n="inspect-script"/g)].length, 1);
   assert.equal([...html.matchAll(/<tr data-n="example-result"/g)].length, 6);
-  const prefix = mode === "dev" ? "./" : "https://raw.githubusercontent.com/ltaoo/findrss-scripts/refs/heads/route-reports/reports/";
+  const prefix = mode === "dev" ? "./" : "https://ltaoo.github.io/findrss-scripts/";
   const artifact = html.match(/<a data-n="artifact-link"[^>]*href="([^"]+)"/)[1];
-  assert.equal(artifact, prefix + "responses/api/hot/passed.json");
+  assert.equal(artifact, prefix + "responses/api/hot/passed.json" + (mode === "dev" ? "" : ".txt"));
   const detail_links = [...html.matchAll(/<a data-n="detail-link"[^>]*href="([^"]+)"/g)].map(match => match[1]);
   assert.deepEqual(detail_links.sort(), ["api/hot/passed", "api/hot/failed", "configured/failed", "configured/one", "configured/two"]
     .map(path => prefix + "details/" + path + ".json").sort());

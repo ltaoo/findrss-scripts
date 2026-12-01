@@ -36,8 +36,6 @@ jobs:
     env:
       INSTABOX_API_KEY: ${{ secrets.INSTABOX_API_KEY }}
       INSTABOX_MACHINE: ${{ vars.INSTABOX_MACHINE }}
-    permissions:
-      contents: write
     concurrency:
       group: route-reports
       cancel-in-progress: false
@@ -69,10 +67,6 @@ jobs:
           npm ci
           npm run build
           node --import ./test/support/worker_runtime.js scripts/check_routes.js --instagram --release
-      - name: Publish route reports
-        if: ${{ !cancelled() && steps.instagram.outputs.report_ready == 'true' && hashFiles('reports/routes.json') != '' && hashFiles('reports/routes.md') != '' && hashFiles('reports/index.html') != '' && hashFiles('reports/README.md') != '' }}
-        timeout-minutes: 5
-        run: node scripts/publish_route_reports.js
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
@@ -92,6 +86,15 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/route-report-site"
           cp reports/index.html reports/routes.json reports/routes.md "$RUNNER_TEMP/route-report-site/"
+          for directory in icons responses details; do
+            if [ -d "reports/$directory" ]; then
+              cp -R "reports/$directory" "$RUNNER_TEMP/route-report-site/"
+            fi
+          done
+          # Serve untrusted response bodies as text on the market's origin.
+          if [ -d "$RUNNER_TEMP/route-report-site/responses" ]; then
+            find "$RUNNER_TEMP/route-report-site/responses" -type f -exec sh -c 'for file do mv "$file" "$file.txt"; done' sh {} +
+          fi
       - name: Upload Pages site
         id: pages_upload
         if: ${{ !cancelled() && steps.prepare_pages.outcome == 'success' }}

@@ -178,29 +178,25 @@ RSS 读取支持 `Authorization: Bearer <ACCESS_TOKEN>` 或 `?token=<ACCESS_TOKE
 
 HTTP 2xx 且正文读取完整、未超过 24MB 的响应，逐条原样保存到 `reports/responses/`，即使后续格式或输出校验失败也保留。目录使用实际请求 URL 的路径（包含样本覆盖后的参数值），不包含查询串明文；有查询参数时，在扩展名前添加查询串的 SHA-256 前 16 位，避免多个样本相互覆盖。例如 `/rss/github/ltaoo/wx_channels_download/release` 保存为 `reports/responses/rss/github/ltaoo/wx_channels_download/release.xml`，`/api/hot/baidu/board` 保存为 `reports/responses/api/hot/baidu/hot.json`。RSS/Atom 使用 `.xml`，JSON 使用 `.json`，正文使用 `.html`，图片按响应类型使用扩展名；以 `/` 结尾的路径使用 `index` 文件名。JSON 报告的 `output_file` 记录相对于 `responses/` 的产物路径；同一路由有多个样本时，详细结果和产物路径保存在该路由的 `samples` 中。每轮先清空正文目录，失败请求不会沿用上轮文件。
 
-普通接口检查后会请求 `/debug` 加实际路径，并发送 `Accept: application/json`，保存到 `reports/details/` 下相同路径的 `.json` 文件；查询参数同样通过文件名哈希区分。`routes.json` 中每个样本的 `detail_file` 记录相对路径。详情的 `inspection` 保存检查结果，`debug` 保存与 Debug 页面对应的脚本、上下文、阶段耗时、上游请求、日志、输出和错误，`debug_request` 保存详情采集的状态及耗时。默认 Debug 是单独一次执行，可能与普通检查结果不同，不会改变原检查的成功／失败或耗时。X 和 Instagram 在采集详情时改为只执行一次 Debug，直接校验其原始输出、脚本及 handler，保存 JSON 产物和诊断；结果标记 `execution: "debug"`，本轮不再单独请求普通 API。Debug 超时、资源超限、非 JSON 响应或旧版 Worker 不支持 JSON 时，仍保存详情文件，`debug` 为 `null`，具体原因在 `debug_request`。访问令牌通过请求头发送，沿用 Debug 页的上下文及凭据请求头脱敏；日志和原始输出保留实际内容，并随报告分支公开。
+普通接口检查后会请求 `/debug` 加实际路径，并发送 `Accept: application/json`，保存到 `reports/details/` 下相同路径的 `.json` 文件；查询参数同样通过文件名哈希区分。`routes.json` 中每个样本的 `detail_file` 记录相对路径。详情的 `inspection` 保存检查结果，`debug` 保存与 Debug 页面对应的脚本、上下文、阶段耗时、上游请求、日志、输出和错误，`debug_request` 保存详情采集的状态及耗时。默认 Debug 是单独一次执行，可能与普通检查结果不同，不会改变原检查的成功／失败或耗时。X 和 Instagram 在采集详情时改为只执行一次 Debug，直接校验其原始输出、脚本及 handler，保存 JSON 产物和诊断；结果标记 `execution: "debug"`，本轮不再单独请求普通 API。Debug 超时、资源超限、非 JSON 响应或旧版 Worker 不支持 JSON 时，仍保存详情文件，`debug` 为 `null`，具体原因在 `debug_request`。访问令牌通过请求头发送，沿用 Debug 页的上下文及凭据请求头脱敏；日志和原始输出保留实际内容，并随 Pages 报告公开。
 
 X 和 Instagram 样本共用单独的串行队列，两次执行之间至少间隔 5 秒；其他脚本继续并发，总并发不超过 10。这两类样本的超时和限流最多重试一次，`attempts` 保留每次结果。Debug 仅记录 `Retry-After`、`x-rate-limit-limit`、`x-rate-limit-remaining`、`x-rate-limit-reset` 的有效数字值，不保存其他响应头。剩余额度为 0 或上游返回 429 时，巡检按有效的重置时间或重试间隔冷却；缺少这些信息的 429 默认冷却 60 秒。超过未来 30 分钟的异常重置时间不采纳；上游仍有限流或其他错误时照实报告失败。
 
-定时及手动巡检还会自动创建或更新独立的 `route-reports` 分支，提交上述报告、`reports/responses/` 中的正文、`reports/details/` 中的 Debug JSON 及 `reports/icons/` 中的脚本图标。分支根目录同时提供 `README.md`、`index.html`、`routes.json`、`routes.md` 和禁用 Jekyll 的 `.nojekyll`，JSON/Markdown 报告可通过文件路径访问；原有 `reports/` 下的报告路径继续保留。打开分支即可看到 README 结果表格，按脚本聚合所有格式的路由，展示脚本版本及可用的平台图标，路由表仅保留路由、成功／失败和失败原因；失败项优先，点击脚本路径直接打开 `master` 分支的 Raw 源码，方便复制复用。首次提交不包含源码历史；后续提交保留历次报告、正文和详情历史，内容没有变化时跳过提交。每次提交注明对应的源码 SHA。原有产物分支会自动增加这些根目录文件和本轮产物，并保留旧提交。源码工作区和分支不切换，源码 README 不会被生成报告覆盖，`reports/` 中其他本机文件不会发布。正文和详情会随产物分支公开，包括使用登录态采集的内容。
+定时及手动巡检通过 GitHub Pages 发布上述报告、`reports/responses/` 中的正文、`reports/details/` 中的 Debug JSON 及 `reports/icons/` 中的脚本图标，并保留 Actions artifact。`reports/` 已加入 `.gitignore`，不再创建报告分支或提交生成文件，避免 Git 历史持续累积。Pages 根目录提供 `index.html`、`routes.json`、`routes.md` 和 `responses/`、`details/`、`icons/`；响应正文的公开文件名追加 `.txt`，以纯文本展示，避免上游 HTML/XML 在脚本市场同源执行；Actions artifact 保留原文件名及原始正文；`reports/` 中其他本机文件不会发布。正文和详情会公开，包括使用登录态采集的内容。
 
-巡检有失败项时，已生成的报告仍会发布。巡检脚本保留非零退出码，workflow 的巡检步骤以生成 `reports/index.html` 为成功条件，路由失败不会使该步骤失败；通知推送失败也不会影响 workflow 成功状态，发布自身出错仍会使任务失败。未生成完整报告或运行被取消时跳过分支发布。不同源码分支发起的巡检共用发布并发组，串行更新产物分支。发布使用当前仓库的 `GITHUB_TOKEN`，只对巡检任务授予 `contents: write`，PR 测试任务仍为只读。产物提交不会触发只监听默认分支 `master` 的推送 CI。
+巡检有失败项时，已生成的报告仍会发布。巡检脚本保留非零退出码，workflow 的巡检步骤以生成 `reports/index.html` 为成功条件，路由失败不会使该步骤失败；通知推送失败也不会影响 workflow 成功状态，发布自身出错仍会使任务失败。未生成完整报告或运行被取消时跳过 Pages 发布。不同源码分支发起的巡检共用发布并发组。巡检和测试任务的仓库内容权限均为只读，只有 Pages 部署任务拥有 `pages: write` 和 `id-token: write`。
 
-分支发布不强推；远端冲突、权限不足或分支保护规则拒绝写入时任务会失败，但仍尝试保留 Actions artifact。若已有 `route-reports` 分支包含其他文件，脚本拒绝覆盖，需先调整该分支。部署这些工作流改动到默认分支并配置上表中的地址和访问令牌后，定时任务才会生效。
-
-只要有任一路由校验失败，任务会向工作流中配置的通知接口 POST `{"text":"..."}`，使用仓库 Secret `NOTIFY_TOKEN` 作为 Bearer 令牌。每轮只发送一条汇总，包含失败数、最多 10 条失败路由及原因、本次 Actions 报告链接；全部通过时不推送。令牌不会写入源码、报告、产物分支或消息正文。报告分支发布失败时仍会尝试通知；接口超时或非 2xx 会记录通知步骤失败，但允许 workflow 继续成功，不重试以避免重复消息。
+只要有任一路由校验失败，任务会向工作流中配置的通知接口 POST `{"text":"..."}`，使用仓库 Secret `NOTIFY_TOKEN` 作为 Bearer 令牌。每轮只发送一条汇总，包含失败数、最多 10 条失败路由及原因、本次 Actions 报告链接；全部通过时不推送。令牌不会写入源码、报告、Pages 产物或消息正文。报告打包或上传失败时仍会尝试通知；接口超时或非 2xx 会记录通知步骤失败，但允许 workflow 继续成功，不重试以避免重复消息。
 
 ### 脚本市场与 GitHub Pages
 
 页头齿轮按钮打开设置弹窗，保存 Worker 的 `baseURL` 和 `token`。巡检结果的产物 / 失败原因列提供 Plus 图标（添加示例），按脚本的路径参数、查询参数说明及公开示例动态显示表单，生成 GET URL 和 POST curl，支持复制。「复制 Debug 链接」使用 `/debug` 加脚本声明的原始路由，不包含访问别名添加的 `/rss`、`/atom`、`/api/rss` 等前缀，保留 baseURL 的路径前缀、全部参数及 token。GET 和 Debug 的 token 位于 query，POST 的 token 位于 Authorization 请求头，查询参数通过 JSON 请求体发送。点击「保存示例」会按脚本文件和完整路由分别保存多个参数示例，每个示例单独一行，与产物或失败原因并排对照。点击示例打开并修改，点击 × 删除；刷新后仍保留。旧版单组参数自动兼容为一个示例；设置及参数仅存当前站点的 localStorage，其中 token 为明文，不会上传到报告。浏览器禁用存储时会显示保存失败。
 
-首次发布前，在仓库 **Settings → Pages → Build and deployment → Source** 选择 **GitHub Actions**。无需新增 Secret，也不要选择从 `route-reports` 分支构建：使用 `GITHUB_TOKEN` 推送分支不会自动触发 Pages 构建，见 [GitHub 官方说明](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)。
+首次发布前，在仓库 **Settings → Pages → Build and deployment → Source** 选择 **GitHub Actions**。无需新增 Secret；报告通过 Pages artifact 部署，不使用 Git 分支发布。
 
-如果使用分支发布，发布源应为 **Deploy from a branch → route-reports → /(root)**，分支根目录已包含入口和下载文件。但当前工作流的 `GITHUB_TOKEN` 推送仍不会触发这种发布模式的自动构建；需另行使用有权限用户的推送或合适的发布凭据触发，不能仅切换设置就保证每轮巡检后站点更新。现有工作流已包含完整的 Pages artifact 部署，建议保留 **GitHub Actions** 模式。
+定时或手动运行后，`routes` 任务把三份公开报告及图标、响应正文、Debug 详情复制到独立目录并上传 Pages artifact；`pages` 任务用官方 Actions 部署，默认地址为 **https://ltaoo.github.io/findrss-scripts/**。首页是「脚本市场（Script Market）」，按脚本展示名称、路径、版本及脚本自身的内嵌图标，提供 RSS、Hot、Clip、Detect 分类，支持按名称、文件路径或路由搜索。文件路径直接打开 `master` 分支 Raw 源码，旁边图标复制 Raw 地址。版本号位于标题下方，巡检通过数量位于卡片右侧，点击巡检状态打开结果弹窗，可点击遮罩或关闭按钮关闭。每个 ScriptExample 独占一行：RSS 图标在新窗口打开 Pages 中对应响应文件的 URL，点击结果列的成功或失败状态打开 Pages 的 `details/` 下对应的 Debug JSON；失败原因显示在失败状态下方。复制结果的 Toast 显示在当前最上层弹窗内或页面上，在 2.5 秒后自动关闭，连续复制会重新计时。README 和 JSON 保留原有巡检用途。搜索、复制和巡检弹窗需要 JavaScript；Clipboard API 不可用或拒绝时会尝试选中文本复制，两种方式均失败则提示手动选择文本复制。
 
-定时或手动运行后，`routes` 任务把三份公开报告复制到独立目录并上传 Pages artifact；`pages` 任务用官方 Actions 部署，默认地址为 **https://ltaoo.github.io/findrss-scripts/**。首页是「脚本市场（Script Market）」，按脚本展示名称、路径、版本及脚本自身的内嵌图标，提供 RSS、Hot、Clip、Detect 分类，支持按名称、文件路径或路由搜索。文件路径直接打开 `master` 分支 Raw 源码，旁边图标复制 Raw 地址。版本号位于标题下方，巡检通过数量位于卡片右侧，点击巡检状态打开结果弹窗，可点击遮罩或关闭按钮关闭。每个 ScriptExample 独占一行：RSS 图标在新窗口打开 `route-reports` 分支中对应响应文件的 GitHub Raw URL，点击结果列的成功或失败状态打开 `reports/details/` 下对应的 Debug JSON；失败原因显示在失败状态下方。复制结果的 Toast 显示在当前最上层弹窗内或页面上，在 2.5 秒后自动关闭，连续复制会重新计时。README 和 JSON 保留原有巡检用途。搜索、复制和巡检弹窗需要 JavaScript；Clipboard API 不可用或拒绝时会尝试选中文本复制，两种方式均失败则提示手动选择文本复制。
-
-`pages` 任务只授予 `pages: write` 和 `id-token: write`，使用 `github-pages` 环境。只要 Pages artifact 成功上传，即使 `routes` 因发布或通知失败而变红，也会继续部署这份页面；取消运行或没有生成完整报告时跳过。HTML 只包含脚本目录元数据和巡检摘要，Pages artifact 包含 HTML 以及 JSON/Markdown 报告，本机凭据文件不会进入其中。页面是最近一次成功部署的快照，通知同时附有页面入口和本次 Actions 链接；本轮 Pages 发布完成后页面才更新，发布失败时仍保留上次快照。
+`pages` 任务只授予 `pages: write` 和 `id-token: write`，使用 `github-pages` 环境。只要 Pages artifact 成功上传，即使 `routes` 因发布或通知失败而变红，也会继续部署这份页面；取消运行或没有生成完整报告时跳过。HTML 只包含脚本目录元数据和巡检摘要，Pages artifact 包含 HTML、JSON/Markdown 报告、图标、响应正文和 Debug 详情，本机凭据文件不会进入其中。页面是最近一次成功部署的快照，通知同时附有页面入口和本次 Actions 链接；本轮 Pages 发布完成后页面才更新，发布失败时仍保留上次快照。
 
 页面使用 Timeless 0.34.2：`scripts/script_market_view.js` 是 Node SSR 与浏览器 hydration 共用的 View，`scripts/script_market.js` 维护业务 Model，`scripts/script_market.css` 保留原有样式。`scripts/render_route_report.js` 先生成完整页面，再内嵌同版本运行时、交互代码及公开目录数据；浏览器复用 SSR 节点后才读取 localStorage 中的设置与示例。Timeless 资源来自构建时固定的 FindRSS 运行时，原有单文件 HTML 和发布流程保持一致。
 
@@ -210,7 +206,7 @@ X 和 Instagram 样本共用单独的串行队列，两次执行之间至少间�
 node scripts/render_route_report.js
 ```
 
-该命令读取 `reports/routes.json` 和已构建的 `dist/scripts.js`，写入 `reports/index.html`，并沿用报告中的 `mode`：本地巡检（`--local` 或回环地址）记录为 `dev`，产物和详情使用相对当前报告目录的 `./responses/`、`./details/` prefix，可直接打开本地文件；其他巡检记录为 `release`，使用产物分支的 GitHub Raw prefix。未记录 `mode` 的旧报告按 `release` 处理；没有 `detail_file` 的旧结果只显示已有产物。本地查看时需保留报告旁的 `responses/`、`details/` 目录。
+该命令读取 `reports/routes.json` 和已构建的 `dist/scripts.js`，写入 `reports/index.html`，并沿用报告中的 `mode`：本地巡检（`--local` 或回环地址）记录为 `dev`，产物和详情使用相对当前报告目录的 `./responses/`、`./details/` prefix，可直接打开本地文件；其他巡检记录为 `release`，使用 GitHub Pages 的公开地址 prefix。未记录 `mode` 的旧报告按 `release` 处理；没有 `detail_file` 的旧结果只显示已有产物。本地查看时需保留报告旁的 `responses/`、`details/` 目录。
 
 Worker 构建会将已有的 `reports/index.html`、`reports/icons/`、`reports/responses/` 和 `reports/details/` 复制为静态资源，首页和资源无需令牌，API 和 Debug 仍保留鉴权；生成或更新报告后需重新构建。没有报告文件的构建仍可正常启动或部署，首页返回 404。部署前若本地已有报告，这些报告资源也会随部署上传并公开访问。
 
@@ -277,7 +273,7 @@ CHECK_BASE_URL=https://你的Worker地址 npm run check:routes
 
 `--local` 未指定 `CHECK_BASE_URL` 时使用 Wrangler 的开发地址 `http://127.0.0.1:8801`；连接回环地址时若未设置 `CHECK_ACCESS_TOKEN`，会自动读取被 Git 忽略的 `.dev.vars` 中的 `ACCESS_TOKEN`，不会把本地令牌发送到远端站点。需要鉴权时也可通过 `CHECK_ACCESS_TOKEN` 提供。缺少地址会失败并提示配置；缺少上游 Cookie/API Key/设备、验证页或空内容会记录为失败，不会自动忽略。巡检报告保留 Worker 返回的业务码和描述，详细上游问题可结合 Workers Logs 与对应脚本夹具定位。
 
-本地巡检同样生成 `reports/details/`，成功和失败样本都保存 Debug JSON；本地报告中的「查看详情」使用 `./details/` 相对链接，直接打开本轮生成的文件。启动 `npm run dev` 后运行 `npm run check:local` 即可，无需 GitHub 环境或发布报告分支。
+本地巡检同样生成 `reports/details/`，成功和失败样本都保存 Debug JSON；本地报告中的「查看详情」使用 `./details/` 相对链接，直接打开本轮生成的文件。启动 `npm run dev` 后运行 `npm run check:local` 即可，无需 GitHub 环境或发布 Pages。
 
 ### 复跑失败路由
 

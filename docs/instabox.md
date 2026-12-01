@@ -2,7 +2,7 @@
 
 GitHub Actions 每小时第 23 分钟启动专用 Linux 机器，上传当前工作流检出的源码，在 InstaBox 内运行本地 Worker，先获取并保存最新 Cookie，再按需使用 Chrome 巡检，取回报告后关机。Instagram 由 GitHub runner 单独匿名巡检，再合并为完整报告。本地电脑无需保持开机。需要 InstaBox API Key、专用 `agent-browser` 机器和 GitHub Actions 配置；将工作流推到默认分支后才会自动运行。
 
-报告正文和 Debug 详情继续公开到 `route-reports` 分支。`.dev.vars` 单独加密传输，保存在机器的私有目录，不进入源码包和报告包。Cookie 从配置的管理接口读取，写入机器上的独立加密 KV；不直接复制 Cloudflare 生产 KV。
+报告正文和 Debug 详情通过 GitHub Pages 公开，不提交到 Git。`.dev.vars` 单独加密传输，保存在机器的私有目录，不进入源码包和报告包。Cookie 从配置的管理接口读取，写入机器上的独立加密 KV；不直接复制 Cloudflare 生产 KV。
 
 2026-11-18 已切换到当前账号的 `findrss-scripts`，机器 ID 为 `m_agq6zr3ojodnbgvgomapci6ft4`。GitHub 的 `INSTABOX_MACHINE` 变量和 CF 的同名 Secret 均使用该 ID，两个环境的 `INSTABOX_API_KEY` 使用当前账号的正式受限凭据。CF 的 `BROWSER_ENABLED` 已开启；CF 使用自己的 Browser Rendering 绑定，Python 浏览器服务仍在 InstaBox 巡检内启动。
 
@@ -49,7 +49,7 @@ Jable.TV 的订阅示例为 `/rss/jabletv/models/e82b22cd3275fd0e569147d82fa1999
 
 服务就绪后，`scripts/sync_inspection_cookies.js` 获取完整 Cookie 快照，调用本地 `/api/cookies/update` 写入现有 AES-GCM 加密 KV，再开始路由检查。只记录读取和写入的数量；来源读取、格式校验或数据库写入失败会中止本轮巡检并关机。空来源不会清空旧记录；有效的完整快照会同步清除已从来源移除的站点 Cookie。数据库只接收脚本声明站点且未过期的 Cookie；来源本身未包含或已失效的登录态仍需补充。
 
-代码推送到默认分支后，先在 **Actions → Scripts CI and route checks → Run workflow** 手动执行一次。完整报告仍会上传 artifact、更新 `route-reports` 分支、部署 Pages，并沿用失败汇总通知。
+代码推送到默认分支后，先在 **Actions → Scripts CI and route checks → Run workflow** 手动执行一次。完整报告仍会上传 artifact、部署 Pages，并沿用失败汇总通知。
 
 GitHub 的 cron 可能延迟或漏发，不保证整点启动；当前 cron 为 `23 * * * *`，即北京时间每小时 `:23`。工作流共用 `route-reports` 并发组，避免不同轮次同时操作机器和发布报告。
 
@@ -63,7 +63,7 @@ INSTABOX_MACHINE=findrss-checks bash scripts/instabox_check.sh
 
 本机运行会读取本地 `.dev.vars`；只上传 git 已跟踪文件的当前内容，新增部署脚本必须先 `git add`。报告取回到本机 `reports/`，此命令本身不发布报告、不发通知。
 
-`scripts/instabox_task.sh` 是机器内的执行入口，由外部脚本调用，不应在本机直接运行。它执行 `check_routes.js --release --exclude-instagram`：检查目标仍为本机回环地址，报告中的产物链接按公开报告分支生成，保持 Pages 的原有链接行为。
+`scripts/instabox_task.sh` 是机器内的执行入口，由外部脚本调用，不应在本机直接运行。它执行 `check_routes.js --release --exclude-instagram`：检查目标仍为本机回环地址，报告中的产物链接按公开 Pages 地址生成，保持 Pages 的原有链接行为。
 
 ### Instagram 在 GitHub runner 上执行
 

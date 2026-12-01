@@ -20,7 +20,7 @@ test("Markdown 按脚本聚合，展示图标、版本、Raw 链接和单个路�
   assert.equal([...markdown.matchAll(/^## /gm)].length, 1);
   assert.match(markdown, /\[rss\/github.js\]\(https:\/\/raw.githubusercontent.com\/ltaoo\/findrss-scripts\/refs\/heads\/master\/rss\/github.js\)/);
   assert.match(markdown, /版本：1\.2\.3/);
-  assert.match(markdown, /<img data-n="script-icon" src="https:\/\/raw.githubusercontent.com\/ltaoo\/findrss-scripts\/refs\/heads\/route-reports\/reports\/icons\/script-0.svg"/);
+  assert.match(markdown, /<img data-n="script-icon" src="https:\/\/ltaoo.github.io\/findrss-scripts\/icons\/script-0.svg"/);
   assert.match(markdown, /\| 路由 \| 结果 \| 失败原因 \|/);
   assert.match(markdown, /\| \/rss\/github\/failed \| ❌ 失败 \| UPSTREAM\\_FETCH\\_FAILED: 请求失败 \|/);
   assert.match(markdown, /\| \/rss\/github\/org\/repo\/release \| ✅ 成功 \|  \|/);
