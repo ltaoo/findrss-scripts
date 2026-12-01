@@ -33,6 +33,9 @@ export const { render_market_page } = await import("data:text/javascript;base64,
 let dom = transformSync(readFileSync(new URL("timeless.dom.umd.min.js", runtime), "utf8"), { minify: false }).code;
 dom = replace(dom, 'const t3 = document.createElement("div");\n      n2.methods.set$elm(t3), n2.methods.applyState(e2.elm.state, { initial: true });',
   'const tag = e2.elm.state.tag || "div"; const t3 = e2.elm.state.svg ? document.createElementNS("http://www.w3.org/2000/svg", tag) : document.createElement(tag);\n      n2.methods.set$elm(t3), n2.methods.applyState(e2.elm.state, { initial: true });');
+// 动态新增节点与 SSR 一样省略 false 布尔属性，避免 disabled="false" 仍禁用按钮。
+dom = replace(dom, 'void 0 !== r3 ? f2.setAttribute(o3, String(r3)) : f2.removeAttribute(o3);',
+  'r3 !== undefined && r3 !== null && !(r3 === false && ["hidden", "disabled", "required", "novalidate", "open"].includes(o3)) ? f2.setAttribute(o3, String(r3)) : f2.removeAttribute(o3);');
 // 固定版 Modal 可渲染，但未进入 hydration 分派。
 dom = replace(dom, 'if ("view" === e2.t || "form" === e2.t)', 'if ("view" === e2.t || "form" === e2.t || "modal" === e2.t)');
 const client = buildSync({

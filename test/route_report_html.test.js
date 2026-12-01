@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { runInNewContext } from "node:vm";
 import { route_report_model } from "../scripts/route_report_model.js";
 import { render_report_html as render_html } from "../scripts/render_route_report.js";
+import { market_client } from "../scripts/timeless_runtime.js";
 
 // Timeless 同时输出 n 语义属性，结构断言使用既有 data-n 标识。
 const render_report_html = (report, catalog, config = {}) => {
@@ -60,6 +62,30 @@ test("SSR 在脚本执行前包含完整卡片和巡检结果，初始布尔属�
   assert.match(markup, /<input[^>]*data-n="script-search"[^>]*type="search"/);
   assert.match(markup, /<input[^>]*data-n="settings-token"[^>]*type="password"/);
   assert.doesNotMatch(markup, /<input[^>]*type="[^"]*"[^>]*type=/);
+});
+
+test("浏览器 DOM 适配层不会将手动新增实例的 disabled=false 渲染为禁用属性", () => {
+  const stop_bootstrap = new Error("DOM 适配层加载完成");
+  const context = { setTimeout, clearTimeout, setInterval() {}, clearInterval() {},
+    document: { querySelector() { throw stop_bootstrap; } } };
+  assert.throws(() => runInNewContext(market_client, context), error => error === stop_bootstrap);
+  const attributes = new Map();
+  const node = { nodeType: 1,
+    setAttribute: (name, value) => attributes.set(name, value),
+    removeAttribute: name => attributes.delete(name) };
+  const view = context.Timeless.View({ attributes: {
+    n: "manual-example-button", disabled: false, hidden: false, "aria-selected": false,
+  } });
+  const dom = context.Timeless.DOM.build(view);
+  dom.set$elm(node);
+  dom.applyState(view.state);
+  assert.equal(attributes.has("disabled"), false);
+  assert.equal(attributes.has("hidden"), false);
+  assert.equal(attributes.get("aria-selected"), "false");
+  dom.applyState({ attributes: { disabled: true } });
+  assert.equal(attributes.has("disabled"), true);
+  dom.applyState({ attributes: { disabled: false } });
+  assert.equal(attributes.has("disabled"), false);
 });
 
 test("报告 Model 按脚本聚合全部格式路由、失败优先，每条路由只有一个结果和原因", () => {
