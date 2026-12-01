@@ -2,6 +2,7 @@ import { utils } from "@findrss/util";
 import { RSSScript, Result } from "@findrss/core";
 
 const origin = "https://www.pornhub.com";
+const image_hosts = ["www.pornhub.com","ei.phncdn.com","ei.phprcdn.com","es.phncdn.com","pix-cdn77.phncdn.com"];
 
 export const platform = { name: "Pornhub" };
 export const version = "1.0.0";
@@ -21,6 +22,16 @@ function is_challenge(value) {
 }
 
 export class PornhubPornstarRSS extends RSSScript {
+  static proxy_image(ctx, url) {
+    const https_url = String(url || "").replace(/^http:/i, "https:");
+    const host = https_url.match(/^https:\/\/([^/:?#]+)(?::443)?\//i)?.[1];
+    if (!host || !image_hosts.includes(host.toLowerCase())) return Result.Ok(url);
+    if (!ctx.public_origin) {
+      return Result.Err("Pornhub 图片代理需要配置 FINDRSS_HOSTNAME", "UPSTREAM_INVALID_RESPONSE");
+    }
+    return Result.Ok(ctx.public_origin + "/img/pornhub?url=" + encodeURIComponent(https_url));
+  }
+
   async fetch(ctx) {
     try {
       const name = String(ctx.params?.name || "");
@@ -52,6 +63,12 @@ export class PornhubPornstarRSS extends RSSScript {
            (utils.text_of(list) && !/no videos|no results|没有影片|沒有影片|暂无|暫無|empty/i.test(utils.text_of(list))))) {
         return Result.Err("Pornhub 作品列表结构已变化", "UPSTREAM_INVALID_RESPONSE");
       }
+      const avatar_url = utils.attribute(root, "#getAvatar", "data-src") ||
+        utils.attribute(root, "#getAvatar", "src");
+      const avatar = utils.absolute_url(/^data:/i.test(avatar_url) ? "" : avatar_url, link);
+      if (avatar.error) return avatar;
+      const avatar_image = PornhubPornstarRSS.proxy_image(ctx, avatar.data);
+      if (avatar_image.error) return avatar_image;
       const items = [];
       const seen = new Set();
       for (const card of cards) {
@@ -71,13 +88,15 @@ export class PornhubPornstarRSS extends RSSScript {
         if (/^data:/i.test(raw_image)) raw_image = "";
         const image = utils.absolute_url(raw_image, link);
         if (image.error) return image;
+        const cover = PornhubPornstarRSS.proxy_image(ctx, image.data);
+        if (cover.error) return cover;
         const duration = utils.field(card, ".duration");
         const item = {
           id: "pornhub:video:" + video_key,
           title,
           link: origin + "/view_video.php?viewkey=" + video_key,
           author: actor,
-          image: image.data || undefined,
+          image: cover.data || undefined,
           description: title,
         };
         item.content = render_item({ ...item, duration });
@@ -88,6 +107,7 @@ export class PornhubPornstarRSS extends RSSScript {
         title: actor + " - Pornhub 作品",
         link, description: actor + " 的 Pornhub 作品列表",
         language: "en", author: { name: actor, uri: link },
+        image: avatar_image.data || undefined,
         items,
       });
     } catch (error) {
@@ -104,4 +124,13 @@ export const routes = [{
   parameters: { name: "演员主页 https://www.pornhub.com/pornstar/ 后的标识", page: "作品页码，默认 1" },
   description: "读取演员最新作品的一页列表，?page=2 翻页；保留标题、封面、时长和官网链接。列表不提供绝对发布时间时不补造日期。",
   handler: ctx => script.run(ctx),
+}, {
+  public: true,
+  path: "/img/pornhub", name: "Pornhub 图片代理",
+  example_name: "Abella Danger 头像",
+  allowed_hosts: image_hosts,
+  example: "/img/pornhub?url=" + encodeURIComponent("https://ei.phncdn.com/(m=bLWsSeKlbyaT)(mh=KNwqq1UM9OtdLjqG)c978394e-3783-4103-b2b3-13d7e89f424d.jpg"),
+  parameters: { url: "Pornhub 图片 CDN 的完整 HTTPS 地址" },
+  description: "携带 Pornhub Referer 获取头像和封面。",
+  handler: ctx => ({ url: ctx.query.url, headers: { Referer: origin + "/" } }),
 }];

@@ -4,6 +4,8 @@ import { read_script } from "./support/script_sources.js";
 import { compile_script_module, execute_script } from "findrss-worker/server/infra/script_sandbox.js";
 import { ScriptCookieAccess } from "findrss-worker/server/infra/script_cookie_access.js";
 import { FeedModel } from "findrss-worker/server/domain/feed_format.js";
+import { discovery_feed_defaults } from "findrss-worker/server/infra/feed_fetch.js";
+import { image_proxy_descriptor } from "findrss-worker/server/lib/image_proxy.js";
 
 const sites = {
   avmoo: { name: "Avmoo", origin: "https://avmoo.shop", actor_path: "/cn/actresses/abc123", movie_path: "/cn/movie/movie1", actor_class: "pb-10" },
@@ -27,11 +29,11 @@ for (const [key, site] of Object.entries(sites)) {
   const source = read_script("rss/" + key + ".js");
   const compiled = await compile_script_module(source);
   assert.equal(compiled.error, "", key);
-  const run = async ({ id = "abc123", query = {}, use_cookies = false, access = null, user_agent, navigate = null, browser_enabled = true } = {}) => {
+  const run = async ({ id = "abc123", query = {}, use_cookies = false, access = null, user_agent, navigate = null, browser_enabled = true, public_origin = "https://feeds.example" } = {}) => {
     const config = { use_cookies, ...(user_agent ? { user_agent } : {}) };
     const result = await execute_script(source, { ...compiled.metadata, config }, null, {
       method: "GET", pathname: "/" + key + "/star/" + id, params: { id }, query,
-      env: { BROWSER_ENABLED: browser_enabled },
+      env: { BROWSER_ENABLED: browser_enabled }, public_origin,
     }, [], "", access, undefined, navigate);
     return JSON.parse(result.output);
   };
@@ -150,6 +152,43 @@ for (const [key, site] of Object.entries(sites)) {
   });
 
   if (key === "javbus") {
+    test("javbus：头像、封面及正文使用图片代理，代理保留 Referer 并限制域名", async t => {
+      const public_origin = "https://feeds.example";
+      const avatar = site.origin + "/pics/actress/abc123_a.jpg";
+      const cover = site.origin + "/pics/thumb/cover.jpg";
+      const proxy_url = url => public_origin + "/img/javbus?url=" + encodeURIComponent(url);
+      const html = page(key, card(key).replace("//cdn.example/cover.jpg", "/pics/thumb/cover.jpg"))
+        .replace('<div class="avatar-box">', '<div class="avatar-box"><img data-src="/pics/actress/abc123_a.jpg">');
+      mock(t, async () => new Response(html));
+      const feed = await run();
+      assert.equal(feed.image, proxy_url(avatar));
+      assert.equal(feed.items[0].image, proxy_url(cover));
+      assert.ok(feed.items[0].content.includes('src="' + proxy_url(cover) + '"'));
+      for (const format of ["rss", "atom"]) {
+        const xml = FeedModel.fromValue(feed).render(format);
+        assert.equal(discovery_feed_defaults(xml, public_origin + "/" + format + "/javbus/star/abc123").avatar_url, proxy_url(avatar));
+        assert.ok(xml.includes(proxy_url(cover)));
+      }
+      const route = compiled.metadata.routes[1];
+      assert.equal(route.path, "/img/javbus");
+      assert.equal(route.public, true);
+      assert.deepEqual(route.allowed_hosts, ["www.javbus.com"]);
+      for (const url of [avatar, cover]) {
+        const result = await execute_script(source, { ...compiled.metadata, ...route }, null, {
+          method: "GET", pathname: route.path, params: {}, query: { url }, public_origin,
+        });
+        assert.deepEqual(image_proxy_descriptor(route, JSON.parse(result.output)), {
+          url, headers: { referer: site.origin + "/" },
+        });
+      }
+      for (const url of ["https://evil.example/a.jpg", "https://www.javbus.com.evil.example/a.jpg", "http://www.javbus.com/pics/a.jpg"]) {
+        assert.throws(() => image_proxy_descriptor(route, { url }), /allowed_hosts/);
+      }
+      await assert.rejects(run({ public_origin: "" }), /FINDRSS_HOSTNAME/);
+      mock(t, async () => new Response(html.replace('/pics/actress/abc123_a.jpg', 'javascript:alert(1)')));
+      await assert.rejects(run(), invalid_response);
+    });
+
     test("javbus：传递社区公开的三个 Cookie，无需登录会话", async t => {
       const access = new ScriptCookieAccess({
         permissions: compiled.metadata.permissions, assert_grant() {},

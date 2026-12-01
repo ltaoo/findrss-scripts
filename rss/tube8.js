@@ -2,6 +2,7 @@ import { utils } from "@findrss/util";
 import { RSSScript, Result } from "@findrss/core";
 
 const origin = "https://www.tube8.com";
+const image_hosts = ["www.tube8.com","ei.phncdn.com","ea.t8cdn.com","ei-ph.t8cdn.com","pix-cdn77.t8cdn.com"];
 
 export const platform = { name: "Tube8" };
 export const version = "1.0.0";
@@ -29,6 +30,16 @@ function find_href(card, pattern) {
 }
 
 export class Tube8PornstarRSS extends RSSScript {
+  static proxy_image(ctx, url) {
+    const https_url = String(url || "").replace(/^http:/i, "https:");
+    const host = https_url.match(/^https:\/\/([^/:?#]+)(?::443)?\//i)?.[1];
+    if (!host || !image_hosts.includes(host.toLowerCase())) return Result.Ok(url);
+    if (!ctx.public_origin) {
+      return Result.Err("Tube8 图片代理需要配置 FINDRSS_HOSTNAME", "UPSTREAM_INVALID_RESPONSE");
+    }
+    return Result.Ok(ctx.public_origin + "/img/tube8?url=" + encodeURIComponent(https_url));
+  }
+
   async fetch(ctx) {
     try {
       const name = String(ctx.params?.name || "");
@@ -58,6 +69,12 @@ export class Tube8PornstarRSS extends RSSScript {
            (utils.text_of(list) && !/no videos|no results|没有影片|沒有影片|暂无|暫無|empty/i.test(utils.text_of(list))))) {
         return Result.Err("Tube8 作品列表结构已变化", "UPSTREAM_INVALID_RESPONSE");
       }
+      const avatar_url = utils.attribute(root, ".avatar-wrapper img", "data-src") ||
+        utils.attribute(root, ".avatar-wrapper img", "src");
+      const avatar = utils.absolute_url(/^data:/i.test(avatar_url) ? "" : avatar_url, link);
+      if (avatar.error) return avatar;
+      const avatar_image = Tube8PornstarRSS.proxy_image(ctx, avatar.data);
+      if (avatar_image.error) return avatar_image;
       const items = [];
       const seen = new Set();
       for (const card of cards) {
@@ -76,13 +93,15 @@ export class Tube8PornstarRSS extends RSSScript {
         if (/^data:/i.test(raw_image)) raw_image = "";
         const image = utils.absolute_url(raw_image, link);
         if (image.error) return image;
+        const cover = Tube8PornstarRSS.proxy_image(ctx, image.data);
+        if (cover.error) return cover;
         const duration = utils.field(card, ".video-duration");
         const item = {
           id: "tube8:video:" + video_id,
           title,
           link: origin + "/porn-video/" + video_id + "/",
           author: actor,
-          image: image.data || undefined,
+          image: cover.data || undefined,
           description: title,
         };
         item.content = render_item({ ...item, duration });
@@ -93,6 +112,7 @@ export class Tube8PornstarRSS extends RSSScript {
         title: actor + " - Tube8 作品",
         link, description: actor + " 的 Tube8 作品列表",
         language: "en", author: { name: actor, uri: link },
+        image: avatar_image.data || undefined,
         items,
       });
     } catch (error) {
@@ -109,4 +129,13 @@ export const routes = [{
   parameters: { name: "演员主页 https://www.tube8.com/pornstar/ 后的标识", page: "作品页码，默认 1" },
   description: "读取演员最新作品的一页列表，?page=2 翻页；保留标题、封面、时长和官网链接。列表不提供绝对发布时间时不补造日期。",
   handler: ctx => script.run(ctx),
+}, {
+  public: true,
+  path: "/img/tube8", name: "Tube8 图片代理",
+  example_name: "Abella Danger 头像",
+  allowed_hosts: image_hosts,
+  example: "/img/tube8?url=" + encodeURIComponent("https://ei.phncdn.com/(m=bLWsSeKlbyaT)(mh=KNwqq1UM9OtdLjqG)c978394e-3783-4103-b2b3-13d7e89f424d.jpg"),
+  parameters: { url: "Tube8 图片 CDN 的完整 HTTPS 地址" },
+  description: "携带 Tube8 Referer 获取头像和封面。",
+  handler: ctx => ({ url: ctx.query.url, headers: { Referer: origin + "/" } }),
 }];

@@ -66,6 +66,19 @@ function render_item(item) {
 }
 
 export class JavbusActorRSS extends RSSScript {
+    static proxy_image(ctx, url) {
+        if (!url || !url.startsWith(origin + "/")) return Result.Ok(url);
+        if (!ctx.public_origin) {
+            return Result.Err(
+                "JavBus 图片代理需要配置 FINDRSS_HOSTNAME",
+                "UPSTREAM_INVALID_RESPONSE",
+            );
+        }
+        return Result.Ok(
+            ctx.public_origin + "/img/javbus?url=" + encodeURIComponent(url),
+        );
+    }
+
     async fetch(ctx) {
         try {
             const id = String(ctx.params?.id || "");
@@ -115,6 +128,14 @@ export class JavbusActorRSS extends RSSScript {
                     "UPSTREAM_INVALID_RESPONSE",
                 );
             }
+            const avatar = utils.absolute_url(
+                utils.attribute(root, ".avatar-box img", "data-src") ||
+                    utils.attribute(root, ".avatar-box img", "src"),
+                link,
+            );
+            if (avatar.error) return avatar;
+            const avatar_image = JavbusActorRSS.proxy_image(ctx, avatar.data);
+            if (avatar_image.error) return avatar_image;
             const cards = utils.select(list, "a.movie-box");
             if (
                 !cards.length &&
@@ -157,6 +178,8 @@ export class JavbusActorRSS extends RSSScript {
                     link,
                 );
                 if (image.error) return image;
+                const cover = JavbusActorRSS.proxy_image(ctx, image.data);
+                if (cover.error) return cover;
                 const release_date = utils
                     .select(card, "date")
                     .slice(1)
@@ -178,7 +201,7 @@ export class JavbusActorRSS extends RSSScript {
                     title: title.startsWith(code) ? title : code + " " + title,
                     link: origin + "/" + movie_id,
                     author: actor,
-                    image: image.data || undefined,
+                    image: cover.data || undefined,
                     release_date,
                     published: release_date,
                 };
@@ -193,6 +216,7 @@ export class JavbusActorRSS extends RSSScript {
                 description: actor + " 的JavBus作品列表",
                 language: "zh-CN",
                 author: { name: actor, uri: origin + "/star/" + id },
+                image: avatar_image.data || undefined,
                 items,
             });
         } catch (error) {
@@ -216,5 +240,20 @@ export const routes = [
         description:
             "读取演员一页作品，?page=2 翻页；保留番号、标题、封面和发行日期。不提供日期时不补造时间。JavBus 列表遵循本站 Cookie 的磁力筛选设置。",
         handler: (ctx) => script.run(ctx),
+    },
+    {
+        public: true,
+        path: "/img/javbus",
+        name: "JavBus 图片代理",
+        example_name: "波多野結衣头像",
+        allowed_hosts: [origin.replace("https://", "")],
+        example:
+            "/img/javbus?url=" + encodeURIComponent(origin + "/pics/actress/2jv_a.jpg"),
+        parameters: { url: "JavBus 图片的完整 HTTPS 地址" },
+        description: "携带 JavBus Referer 获取头像和封面。",
+        handler: (ctx) => ({
+            url: ctx.query.url,
+            headers: { Referer: origin + "/" },
+        }),
     },
 ];

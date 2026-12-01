@@ -3,6 +3,8 @@ import test from "node:test";
 import { read_script } from "./support/script_sources.js";
 import { compile_script_module, execute_script } from "findrss-worker/server/infra/script_sandbox.js";
 import { FeedModel } from "findrss-worker/server/domain/feed_format.js";
+import { discovery_feed_defaults } from "findrss-worker/server/infra/feed_fetch.js";
+import { image_proxy_descriptor } from "findrss-worker/server/lib/image_proxy.js";
 
 // 以下 HTML/JSON 均为结构夹具，不是真实响应正文。
 const ph_html = cards => '<html><head><title>Abella Danger - Porn Videos | Pornhub</title></head><body>' +
@@ -125,10 +127,10 @@ for (const spec of specs) {
   spec.metadata = compiled.metadata;
 }
 
-const run = async (spec, { name = spec.slug, page = "1" } = {}) => {
+const run = async (spec, { name = spec.slug, page = "1", public_origin = "https://feeds.example" } = {}) => {
   const result = await execute_script(spec.source, { ...spec.metadata, config: {} }, null, {
     method: "GET", pathname: spec.route.replace(":name", name), params: { name }, query: { page },
-    env: {},
+    env: {}, public_origin,
   }, [], "");
   return JSON.parse(result.output);
 };
@@ -198,7 +200,9 @@ for (const spec of specs) {
     assert.equal(item.id, spec.expected.item_id);
     assert.equal(item.title, "Test & Video");
     assert.equal(item.link, spec.expected.item_link);
-    assert.equal(item.image, spec.expected.image);
+    assert.equal(item.image, spec.metadata.routes[1]?.allowed_hosts
+      ? "https://feeds.example/img/" + spec.file.split("/")[1].replace(".js", "") + "?url=" + encodeURIComponent(spec.expected.image)
+      : spec.expected.image);
     assert.equal(item.author, spec.actor);
     assert.match(item.content, /Test &amp; Video/);
     assert.match(item.content, /时长：\S+/);
@@ -225,6 +229,51 @@ for (const spec of specs) {
     assert.equal(calls.length, is_xvideos(spec) ? 2 : 1);
   });
 }
+
+test("有防盗链的来源：头像、封面和正文经代理输出，保留 CDN 签名并校验域名", async t => {
+  for (const spec of specs.filter(spec => spec.metadata.routes[1]?.allowed_hosts)) {
+    const route = spec.metadata.routes[1];
+    const avatar = "https://ei.phncdn.com/avatar.jpg";
+    const cover = "https://" + route.allowed_hosts.at(-1) + "/cover.jpg?hash=a%2Bb%3D&validto=1796203168";
+    const proxy_url = url => "https://feeds.example" + route.path + "?url=" + encodeURIComponent(url);
+    const avatar_markup = spec.platform === "Pornhub"
+      ? '<img id="getAvatar" src="' + avatar + '">'
+      : '<div class="avatar-wrapper"><img src="data:image/gif;base64,placeholder" data-src="' + avatar + '"></div>';
+    const html = spec.html(spec.card({ image: cover })).replace('<h1>', avatar_markup + '<h1>');
+    serve(t, spec, { html });
+    const feed = await run(spec);
+    assert.equal(feed.image, proxy_url(avatar));
+    assert.equal(feed.items[0].image, proxy_url(cover));
+    assert.ok(feed.items[0].content.includes('src="' + proxy_url(cover) + '"'));
+    for (const format of ["rss", "atom"]) {
+      const xml = FeedModel.fromValue(feed).render(format);
+      assert.equal(discovery_feed_defaults(xml, "https://feeds.example/" + format + "/test").avatar_url, proxy_url(avatar));
+      assert.ok(xml.includes(proxy_url(cover)));
+    }
+    assert.equal(route.public, true);
+    for (const url of [avatar, cover]) {
+      const result = await execute_script(spec.source, { ...spec.metadata, ...route }, null, {
+        method: "GET", pathname: route.path, params: {}, query: { url },
+      });
+      assert.deepEqual(image_proxy_descriptor(route, JSON.parse(result.output)), {
+        url, headers: { referer: spec.origin + "/" },
+      });
+    }
+    for (const url of ["https://evil.example/a.jpg", "https://ei.phncdn.com.evil.example/a.jpg", "http://ei.phncdn.com/a.jpg"]) {
+      assert.throws(() => image_proxy_descriptor(route, { url }), /allowed_hosts/);
+    }
+    await assert.rejects(run(spec, { public_origin: "" }), /FINDRSS_HOSTNAME/);
+    serve(t, spec, { html: html.replace(avatar, "javascript:alert(1)") });
+    await assert.rejects(run(spec), invalid_response);
+    serve(t, spec, { html: spec.html(spec.card({ image: "https://img.example/a.jpg" })) });
+    assert.equal((await run(spec)).items[0].image, "https://img.example/a.jpg");
+    serve(t, spec, { html: spec.html(spec.card({ image: cover.replace("https:", "http:") }))
+      .replace('<h1>', avatar_markup.replace(avatar, "data:image/gif;base64,placeholder") + '<h1>') });
+    const placeholder = await run(spec);
+    assert.equal(placeholder.image, undefined);
+    assert.equal(placeholder.items[0].image, proxy_url(cover));
+  }
+});
 
 test("XVideos：解码标题实体，兼容统计跳转链接和长作品路径", async t => {
   const spec = specs.find(entry => entry.platform === "XVideos");
