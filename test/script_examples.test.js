@@ -56,7 +56,7 @@ test("ScriptExample 以请求匹配状态和产物，保留默认实例和同路
     ["config", "第一位作者", { id: "7", mode: "a" }, true],
     ["config", "第二位作者", { id: "7", mode: "b" }, false],
   ]);
-  assert.match(examples[1].artifact.url, /responses\/first.json$/);
+  assert.match(examples[1].artifact.url, /responses\/first.json.txt$/);
   assert.match(examples[2].detail.url, /details\/second.json$/);
   assert.equal(examples[2].artifact, undefined);
   assert.equal(examples[2].reason, "HTTP 503");
