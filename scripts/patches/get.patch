@@ -1,0 +1,232 @@
+--- a/server/domain/script.js
++++ b/server/domain/script.js
+@@ -148,7 +148,7 @@
+ /** 脚本名字符上限。 */
+ ScriptModel.NAME_MAX_LENGTH = NAME_MAX_LENGTH;
+ ScriptModel.STATUSES = Object.freeze(["draft", "published"]);
+-ScriptModel.TYPES = Object.freeze(["hot", "rss", "clip", "detect"]);
++ScriptModel.TYPES = Object.freeze(["hot", "rss", "clip", "detect", "get"]);
+ /** 从 SQLite 行构造；缺字段一律兜底，绝不抛错。 */
+ ScriptModel.fromRow = (row) => ScriptModel(row);
+ ScriptModel.fromValue = (value) => ScriptModel(value);
+--- a/server/domain/script_debug_request.js
++++ b/server/domain/script_debug_request.js
+@@ -12,7 +12,7 @@
+     ...(state.version === undefined ? {} : { version: state.version }),
+     resolve(routes, public_origin = "") {
+       const url = new URL(request_url, public_origin || "https://example.invalid");
+-      const pathname = url.pathname.replace(/^\/(?:api\/(?:hot|clip|detect)|rss|atom|debug)(?=\/)/, "");
++      const pathname = url.pathname.replace(/^\/(?:api\/(?:hot|clip|detect|get)|get|rss|atom|debug)(?=\/)/, "");
+       const selected = routes.map(metadata => ({ metadata,
+         match: RssRoutePatternModel.fromValue(metadata.path)?.match(pathname) }))
+         .filter(entry => entry.match)
+--- a/server/infra/rss_fetch_headers.js
++++ b/server/infra/rss_fetch_headers.js
+@@ -13,9 +13,10 @@
+   "x-app-id", "x-app-token", "x-sdk-int", "x-sdk-locale",
+   "x-app-version", "x-api-version", "x-app-code",
+   "client-version", "server-version", "x-xsrf-token",
+-  "x-goog-api-key", "access-token",
++  "x-goog-api-key", "access-token", "ccm-meta",
++  "x-vc-bdturing-sdk-version", "lc", "passport-sdk-version", "x-neptune", "x-ss-stub", "log-encode-type", "x-ss-dp", "x-ss-req-ticket", "sdk-version", "x-xs-from-web", "x-khronos", "x-gorgon", "x-ladon", "x-argus", "x-helios", "x-medusa", "x-tt-dt", "x-tt-store-region", "x-tt-store-region-src", "x-youtube-client-name", "x-youtube-client-version", "x-goog-visitor-id",
+ ]);
+-export const RSS_FETCH_CREDENTIAL_HEADERS = ["authorization", "x-csrf-token", "x-csrftoken", "x-fb-lsd", "kww", "x-app-token", "x-xsrf-token", "x-goog-api-key", "access-token"];
++export const RSS_FETCH_CREDENTIAL_HEADERS = ["ccm-meta", "x-vc-bdturing-sdk-version", "lc", "passport-sdk-version", "x-neptune", "x-ss-stub", "log-encode-type", "x-ss-dp", "x-ss-req-ticket", "sdk-version", "x-xs-from-web", "x-khronos", "x-gorgon", "x-ladon", "x-argus", "x-helios", "x-medusa", "x-tt-dt", "x-tt-store-region", "x-tt-store-region-src", "authorization", "x-csrf-token", "x-csrftoken", "x-fb-lsd", "kww", "x-app-token", "x-xsrf-token", "x-goog-api-key", "access-token"];
+ const cookie_header_names = new Map([["uifid", "UIFID"], ["kww", "kwfv1"], ["x-csrf-token", "ct0"], ["x-csrftoken", "csrftoken"], ["x-xsrf-token", "XSRF-TOKEN"]]);
+ export function rss_fetch_timeout(options) {
+   const timeout_ms = options?.timeout_ms === undefined ? SCRIPT_FETCH_TIMEOUT_MS : options.timeout_ms;
+--- a/server/infra/script_classes.js
++++ b/server/infra/script_classes.js
+@@ -231,7 +231,20 @@
+   }
+ }
+ 
++class GetScript {
++  async fetch(ctx) { return Result.Err("子类必须实现 fetch(ctx)", "UPSTREAM_INVALID_RESPONSE"); }
++  async run(ctx) {
++    try {
++      const result = await this.fetch(ctx);
++      if (!result || typeof result !== "object" || !("data" in result) || !("error" in result)) throw script_error("fetch(ctx) 必须返回 Result");
++      if (result.error) return result;
++      if (!result.data || typeof result.data !== "object" || Array.isArray(result.data)) throw script_error("提取结果必须为对象");
++      return Result.Ok({ ...result.data, kind: "get" });
++    } catch (error) { return Result.Err(error); }
++  }
++}
+ Object.defineProperties(globalThis, {
++  GetScript: { value: GetScript },
+   RSSScript: { value: RSSScript },
+   HotRankScript: { value: HotRankScript },
+   ClipScript: { value: ClipScript },
+--- a/server/infra/script_sandbox.js
++++ b/server/infra/script_sandbox.js
+@@ -43,6 +43,12 @@
+ } from "./script_sources.js";
+ import { script_result_helpers_source } from "./script_result.js";
+ import { script_classes_source } from "./script_classes.js";
++import { script_get_source } from "./script_get.js";
++import { script_catalog_source } from "./script_catalog.js";
++import { cookie_header } from "./rss_cookies.js";
++import { ScriptHttpSession } from "./get_session.js";
++import { get_crypto } from "./get_crypto.js";
++import { normalize_get_result } from "../lib/script_output.js";
+ import { script_util_source } from "./script_util.js";
+ import { script_type } from "../lib/script_type.js";
+ import { ScriptCookiePermissionsModel } from "../domain/script_cookie_permissions.js";
+@@ -58,15 +64,15 @@
+ 
+ // 基类与 Result 以模块形式提供给新脚本，全局绑定继续兼容旧脚本。
+ function script_core_source() {
+-  return ["RSSScript", "HotRankScript", "ClipScript", "DetectScript", "Result"]
++  return ["RSSScript", "HotRankScript", "ClipScript", "DetectScript", "GetScript", "Result"]
+     .map(name => "export const " + name + " = globalThis." + name + ";").join("\n");
+ }
+ 
+ function inject_script_globals(vm) {
+-  vm.runtime.setModuleLoader(name => name === "@findrss/util"
++  vm.runtime.setModuleLoader(name => name === "@findrss/get" ? script_get_source() : script_catalog_source(name) || (name === "@findrss/util"
+     ? script_util_source()
+     : name === "@findrss/core"
+-      ? script_core_source() : { error: new Error("脚本不支持导入模块：" + name) });
++      ? script_core_source() : { error: new Error("脚本不支持导入模块：" + name) }));
+   const result = vm.evalCode(script_result_helpers_source() + "\n" + script_classes_source(), "script-globals.js");
+   if (result.error) {
+     const message = sandbox_error_text(vm, result.error);
+@@ -465,6 +471,12 @@
+     });
+     vm.setProp(vm.global, "__puppeteerNavigate", navigate);
+     navigate.dispose();
++    const get_crypto_operation = promises.bind("get.crypto", async (operation_handle, value_handle) => {
++      const value = await get_crypto(vm.getString(operation_handle), JSON.parse(vm.getString(value_handle)), get_quickjs_module);
++      return vm.newString(JSON.stringify(value));
++    });
++    vm.setProp(vm.global, "__getCrypto", get_crypto_operation); get_crypto_operation.dispose();
++    const http_session = new ScriptHttpSession(cookie_header);
+     const fetch_text = promises.bind("fetchText", async (url_handle, options_handle) => {
+       const finish = timing?.span("上游 HTTP 请求");
+       let active_trace, trace_started_at, signal;
+@@ -474,11 +486,18 @@
+       const fetch_options = options_handle ? vm.dump(options_handle) : null;
+       if (fetch_options?.include_headers !== undefined && typeof fetch_options.include_headers !== "boolean") throw new Error("fetchText include_headers 必须为布尔值");
+       const headers = rss_fetch_headers(fetch_options);
++      if (fetch_options?.session !== undefined && typeof fetch_options.session !== "boolean") throw new Error("fetchText session 必须为布尔值");
+       const transport = fetch_options?.transport === undefined ? "fetch" : fetch_options.transport;
+       if (!["fetch", "tcp"].includes(transport)) throw new Error("fetchText transport 只支持 fetch 或 tcp");
+       const timeout_ms = rss_fetch_timeout(fetch_options);
+       let douyin_signature, douyin_retries = 0;
+       let { method, body } = rss_fetch_request(fetch_options);
++      if (fetch_options?.body_base64 !== undefined) {
++        const encoded = fetch_options.body_base64;
++        if (method !== "POST" || body !== undefined || transport !== "fetch" || typeof encoded !== "string" || encoded.length > 174764 || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded)) throw new Error("body_base64 只允许 POST 不超过 128KB 的二进制正文");
++        body = Uint8Array.from(atob(encoded), char => char.charCodeAt(0));
++        if (body.length > 128 * 1024) throw new Error("二进制正文超过 128KB");
++      }
+       rss_cookie_headers(fetch_options, "");
+       if (fetch_options?.douyin_sign !== undefined && typeof fetch_options.douyin_sign !== "boolean") throw new Error("douyin_sign 必须为布尔值");
+       if (fetch_options?.kuaishou_sign !== undefined && typeof fetch_options.kuaishou_sign !== "boolean") throw new Error("kuaishou_sign 必须为布尔值");
+@@ -500,8 +519,9 @@
+       let response;
+       let credentials_allowed = true;
+       for (let redirects = 0; ; redirects += 1) {
+-      const request_cookie = credentials_allowed
++      let request_cookie = credentials_allowed
+         ? inline_cookie || (cookie_handle ? cookie_access.header(cookie_handle, parsed, fetch_options?.cookie_headers) : "") : "";
++      if (fetch_options?.session) request_cookie = http_session.header(parsed, request_cookie);
+       let signed_headers = {};
+       let outgoing_url = parsed.toString();
+       if (fetch_options?.kuaishou_sign) {
+@@ -525,11 +545,16 @@
+       const derived_headers = rss_cookie_headers(fetch_options, request_cookie);
+       if (!credentials_allowed) for (const name of RSS_FETCH_CREDENTIAL_HEADERS) delete derived_headers[name];
+       const trace = route_metadata.debug === true ? {
+-        url: outgoing_url,
++        url: (() => {
++          const trace_url = new URL(outgoing_url);
++          for (const key of [...trace_url.searchParams.keys()]) if (/^(?:uifid|pck|logintoken|utid|cna)$/i.test(key)
++            || trace_url.hostname === "acs.youku.com" && key === "data") trace_url.searchParams.set(key, "[redacted]");
++          return trace_url.href;
++        })(),
+         method, host: parsed.host, pathname: parsed.pathname.slice(0, 1024), status: null,
+         transport,
+         credentials: {
+-          source: request_cookie ? (inline_cookie ? "script_inline" : "script_grant") : "none",
++          source: request_cookie ? (inline_cookie ? "script_inline" : cookie_handle ? "script_grant" : "upstream_session") : "none",
+           headers_sent: [
+             ...(request_cookie ? ["Cookie"] : []),
+             ...RSS_FETCH_CREDENTIAL_HEADERS.filter(name => headers[name] || signed_headers[name] || derived_headers[name]),
+@@ -554,6 +579,7 @@
+           ...(request_cookie ? { Cookie: request_cookie } : {}),
+         },
+       });
++      if (fetch_options?.session) http_session.capture(parsed, response.headers);
+       if (trace) {
+         trace.status = response.status;
+         const rate_limit = Object.fromEntries(["retry-after", "x-rate-limit-limit", "x-rate-limit-remaining", "x-rate-limit-reset"]
+@@ -592,6 +618,7 @@
+         break;
+       }
+       if (redirects >= 5) throw new Error("脚本上游重定向过多");
++      if (fetch_options?.redirect === "error") { await response.body?.cancel(); throw new Error("脚本请求不允许重定向"); }
+       const location = response.headers.get("Location");
+       if (!location) throw new Error("脚本上游重定向缺少 Location");
+       const next = new URL(location, parsed);
+@@ -629,7 +656,7 @@
+         const headers = [...response.headers].filter(([name]) => name !== "set-cookie");
+         const cookies = response.headers.getSetCookie?.() ?? response.headers.getAll("Set-Cookie");
+         headers.push(...cookies.map(value => ["set-cookie", value]));
+-        const value = vm.unwrapResult(vm.evalCode("(" + JSON.stringify({ text, headers }) + ")", "fetch-response.js"));
++        const value = vm.unwrapResult(vm.evalCode("(" + JSON.stringify({ text, headers, url: parsed.href }) + ")", "fetch-response.js"));
+         if (timing && active_trace) active_trace.timings.decode_and_transfer_ms = Date.now() - decode_started_at;
+         return value;
+       }
+@@ -756,6 +783,7 @@
+     try {
+       const value = JSON.parse(output);
+       if (clip_request || value?.kind === "clip") output = JSON.stringify(normalize_clip_snapshot(value));
++      if (script_type(script, route_metadata.kind ?? route_metadata.script_type) === "get" || value?.kind === "get") output = JSON.stringify(normalize_get_result(value));
+       if (detect_request || value?.kind === "detect") output = JSON.stringify(normalize_detect_result(value, request_context.previous));
+       script_output(route_metadata, JSON.parse(output));
+     } catch (failure) {
+--- a/server/infra/script_sources.js
++++ b/server/infra/script_sources.js
+@@ -375,9 +375,9 @@
+   };
+ });
+ const __scriptType = typeof kind !== "undefined" ? kind : typeof script_type === "undefined" ? ${JSON.stringify(default_type)} : script_type;
+-if (__scriptType !== "hot" && __scriptType !== "rss" && __scriptType !== "clip" && __scriptType !== "detect") throw new Error("kind/script_type 必须是 hot、rss、clip 或 detect");
+-if (["clip", "detect"].includes(__scriptType) && (typeof version === "undefined" || !String(version).trim())) throw new Error("Clip/Detect 脚本必须导出 version");
+-if (["clip", "detect"].includes(__scriptType) && typeof platform === "undefined") throw new Error("Clip/Detect 脚本必须导出 platform");
++if (__scriptType !== "hot" && __scriptType !== "rss" && __scriptType !== "clip" && __scriptType !== "detect" && __scriptType !== "get") throw new Error("kind/script_type 必须是 hot、rss、clip、detect 或 get");
++if (["clip", "detect", "get"].includes(__scriptType) && (typeof version === "undefined" || !String(version).trim())) throw new Error("Clip/Detect/Get 脚本必须导出 version");
++if (["clip", "detect", "get"].includes(__scriptType) && typeof platform === "undefined") throw new Error("Clip/Detect/Get 脚本必须导出 platform");
+ if (__scriptType === "hot") {
+   if (typeof category !== "undefined" && (typeof category !== "string" || category.trim().length > 32 || /[\\u0000-\\u001f\\u007f]/.test(category))) throw new Error("category 必须是最多 32 字符且不含控制字符的字符串");
+   if (typeof order !== "undefined" && !Number.isSafeInteger(order)) throw new Error("order 必须是安全整数，数值越小越靠前");
+--- a/server/lib/script_output.js
++++ b/server/lib/script_output.js
+@@ -1,6 +1,9 @@
++import { normalize_get_result } from "../infra/get_output.js";
++export { normalize_get_result };
+ import { image_proxy_descriptor } from "./image_proxy.js";
+ 
+ export function script_output(route, value) {
++  if (route.kind === "get" || value?.kind === "get") return { body: JSON.stringify(normalize_get_result(value)), content_type: "application/json; charset=utf-8" };
+   if (route.response_type === "json") return { body: JSON.stringify(value), content_type: "application/json; charset=utf-8" };
+   if (value && typeof value === "object" && !Array.isArray(value)) {
+     if (["img", "video", "audio"].includes(value.kind)) {
+--- a/server/lib/script_type.js
++++ b/server/lib/script_type.js
+@@ -1,9 +1,10 @@
+ export function script_type(script, declared_type) {
+-  if (declared_type === "hot" || declared_type === "rss" || declared_type === "clip" || declared_type === "detect") return declared_type;
++  if (["hot", "rss", "clip", "detect", "get"].includes(declared_type)) return declared_type;
+   const source = String(script || "");
+-  const marker = source.match(/^\s*\/\*\*\s*(HOT|RSS|CLIP|DETECT)\s*\*\//i)?.[1];
++  const marker = source.match(/^\s*\/\*\*\s*(HOT|RSS|CLIP|DETECT|GET)\s*\*\//i)?.[1];
+   if (marker) return marker.toLowerCase();
+-  const base_class = source.match(/\bclass\s+\w+\s+extends\s+(HotRankScript|RSSScript|ClipScript|DetectScript)\b/)?.[1];
++  const base_class = source.match(/\bclass\s+\w+\s+extends\s+(HotRankScript|RSSScript|ClipScript|DetectScript|GetScript)\b/)?.[1];
++  if (base_class === "GetScript") return "get";
+   if (base_class) return base_class === "HotRankScript" ? "hot" : base_class === "ClipScript" ? "clip" : base_class === "DetectScript" ? "detect" : "rss";
+   // 兼容迁移前未标记的 NewsNow 榜单示例。
+   if (/\b(?:utils\.source|const\s+source)\s*=\s*\{/.test(source)) return "hot";

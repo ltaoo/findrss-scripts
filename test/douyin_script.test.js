@@ -103,7 +103,10 @@ test("抖音新域名使用实时 SDK 签名及已授权 Cookie，保留视频�
   assert.equal(feed.items[0].enclosure.url, "https://cdn.example/video.mp4");
   assert.equal(feed.items[1].images.length, 2);
   assert.equal(feed.link, "https://www.douyin.com/user/" + sec_uid);
-  assert.equal(result.upstream_requests[0].url, urls[0]);
+  const traced_url = new URL(urls[0]);
+  traced_url.searchParams.set("uifid", "[redacted]");
+  assert.equal(result.upstream_requests[0].url, traced_url.href);
+  assert.doesNotMatch(result.upstream_requests[0].url, /fixture-UIFID/);
   assert.doesNotMatch(JSON.stringify(result), /fixture-(sessionid|msToken)/);
   await run({ count: "2", max_cursor: "1720000000000" });
   assert.equal(calls, 2);

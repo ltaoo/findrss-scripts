@@ -18,6 +18,10 @@ const prefixes = {
     { prefix: "/detect", format: "detect" },
     { prefix: "/api/detect", format: "detect", api: true },
   ],
+  get: [
+    { prefix: "/get", format: "get" },
+    { prefix: "/api/get", format: "get", api: true },
+  ],
 };
 
 // 图片代理和 RSS 正文页属于附加路由，没有对应的 kind 命名空间，只在脚本声明路径直接访问。
@@ -46,7 +50,7 @@ export function route_cases(scripts) {
   }));
 }
 
-// 巡检和 OpenAPI 只覆盖 /api/rss、/api/hot、/api/clip、/api/detect 四个规范前缀。
+// 巡检和 OpenAPI 只覆盖各类型的 /api/<kind> 规范前缀。
 export function api_route_cases(scripts) {
   return route_cases(scripts).filter(entry => entry.api);
 }

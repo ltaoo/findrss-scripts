@@ -6,7 +6,7 @@ import { generate_openapi } from "./generate_openapi.js";
 import { build } from "esbuild";
 
 const scripts = [];
-for (const kind of ["hot", "rss", "clip", "detect"]) {
+for (const kind of ["hot", "rss", "clip", "detect", "get"]) {
   for (const name of script_names(kind)) {
     const file = kind + "/" + name;
     const source = read_script(file);
@@ -22,7 +22,7 @@ for (const entry of [...route_cases(scripts), ...debug_route_cases(scripts)]) {
   if (addresses.has(key)) throw new Error("重复路由：" + key);
   addresses.add(key);
 }
-// 巡检只覆盖 /api/rss、/api/hot、/api/clip、/api/detect 四个规范前缀。
+// 巡检只覆盖各类型的 /api/<kind> 规范前缀。
 const cases = api_route_cases(scripts);
 await mkdir(new URL("../dist/", import.meta.url), { recursive: true });
 await build({

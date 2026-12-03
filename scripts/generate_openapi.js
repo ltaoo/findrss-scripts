@@ -6,25 +6,55 @@ import { RssRoutePatternModel } from "../.runtime/findrss-worker/server/domain/r
 
 const parameter_pattern = /^:([A-Za-z_][A-Za-z0-9_]*)(?:\{([\s\S]+)\})?(\?)?$/;
 const media_types = { rss: "application/rss+xml", atom: "application/atom+xml", html: "text/html", image: "image/*",
-  rss_json: "application/json", hot: "application/json", clip: "application/json", detect: "application/json",
+  rss_json: "application/json", hot: "application/json", clip: "application/json", detect: "application/json", get: "application/json",
   debug: "text/html" };
 // 当前运行时只保留 Hot 的 category，其余脚本在文档中补充分组。
 const script_categories = new Map([
   ["小说", ["rss/69shuba.js", "rss/fanqienovel.js", "rss/qidian.js", "rss/qimao.js", "rss/ttk.js", ...novel_sources.map(source => "rss/" + source.key + ".js")]],
   ["科技", ["rss/apple.js", "rss/github.js", "clip/github.js", "detect/github_releases.js"]],
-  ["视频", ["rss/bilibili.js", "rss/douyin.js", "rss/hongguo.js", "rss/iqiyi.js", "rss/kuaishou.js", "rss/mgtv.js", "rss/vqq.js", "rss/wxchannels.js", "rss/youku.js", "rss/youtube.js"]],
+  ["视频", ["rss/bilibili.js", "rss/douyin.js", "rss/hongguo.js", "rss/iqiyi.js", "rss/kuaishou.js", "rss/mgtv.js", "rss/vqq.js", "rss/wxchannels.js", "rss/youku.js", "rss/youtube.js", "get/youtube.js", "get/bilibili.js"]],
   ["影视", ["rss/avmoo.js", "rss/javbus.js", "rss/javlibrary.js", "rss/jabletv.js",
     "rss/pornhub.js", "rss/xvideos.js", "rss/youporn.js", "rss/redtube.js", "rss/tube8.js", "rss/eporner.js"]],
   ["社交", ["rss/instagram.js", "rss/telegram.js", "rss/weibo.js", "rss/x.js", "rss/xiaohongshu.js"]],
   ["社区", ["rss/civitai.js", "rss/pixiv.js", "rss/zhihu.js"]],
-  ["资讯", ["rss/wxmp.js"]],
+  ["资讯", ["rss/wxmp.js", "get/wxmp.js"]],
   ["网页", ["clip/website.js", "detect/website_text.js"]],
   ["天气", ["clip/baidu_weather.js"]],
-].flatMap(([category, files]) => files.map(file => [file, category])));
+].flatMap(([category, files]) => files.flatMap(file => [[file, category], ...(file.startsWith("rss/") ? [[file.replace("rss/", "get/"), category]] : [])])));
+for (const file of ["webpage", "singlefile", "feishu", "quark", "ucdrive"]) script_categories.set("get/" + file + ".js", "网页");
+script_categories.set("get/cctv.js", "视频");
 const string = { type: "string" };
 const object = { type: "object" };
 const objects = { type: "array", items: object };
 const json_properties = {
+  get: { kind: { type: "string", enum: ["get"] }, schema_version: { type: "integer", enum: [1] },
+    content: { type: "object", required: ["id", "platform_id", "external_id", "type", "title", "source_url", "url", "cover_url"], properties: {
+      id: string, platform_id: string, external_id: string, type: { type: "string", enum: ["video", "live", "article", "album", "collection", "file", "audio"] }, subtype: string, title: string, description: string,
+      source_url: { type: "string", format: "uri", description: "规范化来源页链接" }, url: { type: "string", format: "uri", description: "视频默认媒体地址；文章及图集为来源页地址" }, cover_url: string,
+      publish_time: { type: "integer", nullable: true, description: "发布时间，Unix 毫秒" }, view_count: { type: "integer", nullable: true }, metadata: object,
+    } },
+    account: { type: "object", nullable: true, properties: { id: string, platform_id: string, external_id: string, nickname: string, avatar_url: string, profile_url: string } },
+    content_details: { type: "array", minItems: 1, maxItems: 257, items: { type: "object", required: ["type", "key", "data"], properties: { type: string, key: string, relation: object,
+      data: { type: "object", properties: { id: string, type: string, entries: objects, entry_count: { type: "integer" }, manifests: objects, html: string, text: string, description: string, image_count: { type: "integer" },
+        images: { type: "array", items: { type: "object", properties: { article_id: string, album_id: string, image_key: string, sort_order: { type: "integer" }, url: string, width: { type: "integer", nullable: true }, height: { type: "integer", nullable: true }, image_type: { type: "string", enum: ["still", "live_photo"] }, live_photo: object } } }, duration: { type: "number", nullable: true, description: "时长，秒" }, url: string,
+        variants: { type: "array", minItems: 1, items: { type: "object", properties: { video_id: string, variant_key: string, quality: string,
+          stream_type: { type: "string", enum: ["progressive", "video_only", "manifest"] }, format: string, codec: string, url: { type: "string", format: "uri" },
+          width: { type: "integer", nullable: true }, height: { type: "integer", nullable: true }, fps: { type: "number", nullable: true }, bitrate: { type: "integer", nullable: true },
+          size: { type: "string", nullable: true, pattern: "^[0-9]+$" }, has_video: { type: "integer", enum: [0, 1] }, has_audio: { type: "integer", enum: [0, 1] },
+          is_default: { type: "integer", enum: [0, 1] }, url_expires_at: { type: "integer", nullable: true, description: "媒体地址失效时间，Unix 毫秒" }, metadata: object,
+        } } },
+      } },
+    } } },
+    resources: { type: "array", minItems: 0, maxItems: 10000, items: { type: "object", required: ["resource", "endpoints", "content_assets"], properties: {
+      resource: { type: "object", required: ["content_id", "unique_id", "kind", "type"], properties: { content_id: string, unique_id: string, name: string, kind: string,
+        type: { type: "string", enum: ["file", "stream"] }, size: { type: "string", nullable: true, pattern: "^[0-9]+$" }, merge_order: { type: "integer" }, metadata: object } },
+      endpoints: { type: "array", minItems: 1, maxItems: 16, items: { type: "object", required: ["protocol", "url", "headers", "enabled"], properties: {
+        protocol: { type: "string", enum: ["http", "https"] }, url: { type: "string", format: "uri" }, enabled: { type: "integer", enum: [0, 1] },
+        headers: { type: "object", additionalProperties: string, description: "媒体下载请求头，名称统一小写" },
+      } } },
+      content_assets: { type: "array", items: { type: "object", properties: { kind: { type: "string", enum: ["video", "audio", "image", "file"] }, role: string, asset_key: string, relation: { type: "string", enum: ["source"] } } } },
+    } } },
+  },
   rss_json: { kind: { type: "string", enum: ["rss"] }, title: string, link: { type: "string", format: "uri" },
     description: string, language: string, items: objects },
   hot: { kind: { type: "string", enum: ["hot_rank"] }, title: string, link: { type: "string", format: "uri" }, entries: objects },
@@ -72,7 +102,8 @@ export function generate_openapi(scripts) {
         ...(example.searchParams.has(name) ? { example: example.searchParams.get(name) } : {}),
       });
       const properties = json_properties[entry.format];
-      const schema = properties ? { type: "object", properties }
+      const schema = properties ? { type: "object", properties,
+        ...(entry.format === "get" ? { required: ["kind", "schema_version", "content", "account", "content_details", "resources"], additionalProperties: false } : {}) }
         : entry.format === "image" ? { type: "string", format: "binary" } : string;
       paths[path] = { get: {
         operationId: entry.format + "_" + entry.file.replace(/[^A-Za-z0-9_]/g, "_") + "_" + entry.route_index + "_" + seen.size,

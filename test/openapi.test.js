@@ -73,6 +73,9 @@ test("每个 Kind 下按内容类别分组，同一脚本的 RSS、Atom、正文
     "/api/rss/eporner/pornstar/{name}": "rss/影视",
     "/api/clip/github/{owner}/{repo}": "clip/科技",
     "/api/clip/web/region": "clip/网页",
+    "/api/get/youtube/get": "get/视频",
+    "/api/get/bilibili/get": "get/视频",
+    "/api/get/wxmp/get": "get/资讯",
     "/api/clip/baidu/s/weather/{city}": "clip/天气",
     "/api/detect/github/{owner}/{repo}/releases.atom": "detect/科技",
     "/api/detect/web/text/detect": "detect/网页",
@@ -83,6 +86,21 @@ test("每个 Kind 下按内容类别分组，同一脚本的 RSS、Atom、正文
     assert.equal(paths[path].get["x-apifox-folder"], folder, path);
   }
   assert.ok(Object.values(paths).every(path => !path.get.tags[0].endsWith("/其他")));
+});
+
+test("Get 文档使用统一内容、作者、详情、资源和端点结构", () => {
+  const { paths } = generate_openapi(scripts);
+  for (const platform of ["youtube", "bilibili", "wxmp"]) {
+    const schema = paths["/api/get/" + platform + "/get"].get.responses["200"].content["application/json"].schema;
+    assert.deepEqual(schema.required, ["kind", "schema_version", "content", "account", "content_details", "resources"]);
+    assert.equal(schema.additionalProperties, false);
+    assert.ok(schema.properties.content.properties.source_url);
+    assert.equal(schema.properties.account.nullable, true);
+    assert.ok(schema.properties.content_details.items.properties.data.properties.variants);
+    assert.equal(schema.properties.resources.items.properties.resource.properties.size.type, "string");
+    assert.ok(schema.properties.resources.items.properties.endpoints.items.properties.headers);
+    assert.equal(schema.properties.items, undefined);
+  }
 });
 
 test("分类优先使用脚本元数据，没有类别的新增脚本进入其他目录", () => {

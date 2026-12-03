@@ -8,7 +8,7 @@ import { XMLValidator } from "fast-xml-parser";
 
 test("示例脚本保留品牌 SVG，Hot 来源内嵌 favicon 且在 QuickJS 中编译通过", async () => {
   const hot_icons = new Map();
-  for (const kind of ["rss", "hot", "clip", "detect"]) {
+  for (const kind of ["rss", "hot", "clip", "detect", "get"]) {
     const sources = new Set();
     for (const name of script_names(kind)) {
       const source = read_script(kind + "/" + name);
@@ -56,6 +56,11 @@ test("示例脚本保留品牌 SVG，Hot 来源内嵌 favicon 且在 QuickJS 中
         continue;
       }
       const stem = name.replace(/\.js$/, "");
+      if (kind === "get" && script_names("rss").includes(name)) {
+        const rss = await compile_script_module(read_script("rss/" + name));
+        assert.deepEqual(compiled.metadata.platform, rss.metadata.platform, name);
+        continue;
+      }
       const series_platforms = { iqiyi: "iqiyi_hot", vqq: "qqvideo_hot", mgtv: "mango_hot" };
       if (kind === "rss" && Object.hasOwn(series_platforms, stem)) {
         const hot = await compile_script_module(read_script("hot/" + series_platforms[stem] + ".js"));
@@ -109,8 +114,8 @@ test("示例脚本保留品牌 SVG，Hot 来源内嵌 favicon 且在 QuickJS 中
   }
 });
 
-test("Clip/Detect 支持自定义平台、路由覆盖并校验配置", async () => {
-  for (const kind of ["clip", "detect"]) {
+test("Clip/Detect/Get 支持自定义平台、路由覆盖并校验配置", async () => {
+  for (const kind of ["clip", "detect", "get"]) {
     const platform = { name: "自定义平台", icon: "https://example.com/icon.svg" };
     const source = `export const kind = ${JSON.stringify(kind)};
 export const version = "1.0.0";

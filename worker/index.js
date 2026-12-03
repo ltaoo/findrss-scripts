@@ -92,7 +92,7 @@ export default {
       context.public_origin = public_url.origin;
       stage = "script";
       ({ result, invoked } = await execute_route(entry, context, env, configuration,
-        AbortSignal.any([request.signal, AbortSignal.timeout(120000)]), timing));
+        AbortSignal.any([request.signal, AbortSignal.timeout(entry.kind === "get" ? 300000 : 120000)]), timing));
       if (debugging) return debug_response({ entry, context, stage: "ok", started_at, result, invoked, timing }, response_headers);
       stage = "output";
       const value = JSON.parse(result.output);
