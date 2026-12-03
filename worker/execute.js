@@ -10,7 +10,8 @@ import { create_bypass_navigate } from "./browser_bypass.js";
 
 export function script_configuration(entry, env, debugging = false) {
   try {
-    const config = JSON.parse(env.SCRIPT_CONFIG || "{}");
+    const input = env.SCRIPT_CONFIG === undefined ? {} : env.SCRIPT_CONFIG;
+    const config = typeof input === "string" ? JSON.parse(input || "{}") : input;
     const fallback = validate_cookies(JSON.parse(env.SCRIPT_COOKIES || "[]"));
     if (!config || typeof config !== "object" || Array.isArray(config)) throw script_error("CONFIG_INVALID");
     const metadata = { ...entry.script.metadata, ...entry.script.metadata.routes[entry.route_index],

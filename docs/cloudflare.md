@@ -91,12 +91,12 @@ RSS、Atom、`/api/rss` 及脚本声明路径的订阅入口与其它入口一�
 
 YouTube 热门视频的 `/youtube/hot/US/0` 是有效路径；`hot/youtube_hot.js` 缺少或填写空白 `api_key` 时，会在配置校验阶段返回 `CONFIG_INVALID`，不会发出上游请求。本地需在 `.dev.vars` 的 `SCRIPT_CONFIG` 中填写下方示例所示配置；`token` 仅用于访问本站，不能代替 YouTube API Key。
 
-通过 Wrangler Secret 配置，或本地使用被 Git 忽略的 `.dev.vars`：
+`SCRIPT_CONFIG` 可在 Cloudflare 后台「变量和密钥」中选择 **JSON** 类型配置，也可通过 `wrangler.jsonc` 的 `vars.SCRIPT_CONFIG` 配置对象；运行时同时兼容 JSON 字符串。本地使用被 Git 忽略的 `.dev.vars` 时，填写 JSON 字符串。访问令牌、Cookie 和加密密钥继续使用 Secret。
 
 | 配置 | 内容 |
 | --- | --- |
 | `ACCESS_TOKEN` | 访问令牌；设置后所有入口需 `Authorization: Bearer <令牌>` 或 `?token=<令牌>`，同时提供时请求头优先 |
-| `SCRIPT_CONFIG` | 按脚本相对文件名索引的配置 JSON |
+| `SCRIPT_CONFIG` | 按脚本相对文件名索引的 JSON 变量；兼容文本或 Secret 中的 JSON 字符串 |
 | `SCRIPT_COOKIES` | 浏览器 Cookie 对象数组 JSON，含 `name/value/domain/path/secure/expirationDate` 等字段 |
 | `BROWSER_ENABLED` | Avmoo、JAVLibrary、天天看书和 69书吧是否可用 Chrome 兜底；布尔值 `true` 或字符串 `"true"` 启用，默认 `false`，InstaBox 巡检设为 `true` |
 | `COOKIE_KV` | Wrangler KV 绑定，按脚本声明的站点保存加密 Cookie 快照 |
@@ -106,7 +106,7 @@ YouTube 热门视频的 `/youtube/hot/US/0` 是有效路径；`hot/youtube_hot.j
 | `DEVICE_BRIDGE_URL` | 可选设备调用桥接 HTTPS 地址，接收 POST `{method,args,target_device_id}`，返回设备调用的原始 JSON |
 | `DEVICE_BRIDGE_TOKEN` | 可选设备桥接 Bearer 令牌 |
 
-例如 `SCRIPT_CONFIG`：
+例如 `SCRIPT_CONFIG` 的 JSON 值（在 `wrangler.jsonc` 中将此对象放到 `vars.SCRIPT_CONFIG`，不要提交真实凭据）：
 
 ```json
 {
@@ -119,9 +119,10 @@ YouTube 热门视频的 `/youtube/hot/US/0` 是有效路径；`hot/youtube_hot.j
 
 ```sh
 npx wrangler secret put ACCESS_TOKEN
-npx wrangler secret put SCRIPT_CONFIG
 npx wrangler secret put SCRIPT_COOKIES
 ```
+
+若已有 `SCRIPT_CONFIG` 显示为「值已加密」，说明它目前是 Secret，Worker 仍可读取，后台无法查看原值。先从本地 `.dev.vars` 或备份恢复完整 JSON，再以同名 JSON 变量替换；不要在没有备份时先删除。部署同名变量会替换并删除原 Secret，见 [Cloudflare 变量与密钥迁移说明](https://developers.cloudflare.com/workers/configuration/secrets/#move-a-value-between-a-variable-and-a-secret)。JSON 变量在后台可见，包括其中的 `auth_token` 等字段；需要隐藏时可继续保留 Secret 格式。
 
 微信脚本将 `api_url` 作为完整接口地址直接 POST，不拼接或修改路径。视频号填写 `https://dhub.funzm.com/api/wxchannels/contact/feed/list`，公众号填写 `https://dhub.funzm.com/api/wxmp/biz/msg/list`。请求体为 `{username,offset}`，`auth_token` 仅通过 `Authorization: Bearer` 请求头发送。FindRSS 后台导入脚本时可通过脚本「配置」填写相同字段。
 

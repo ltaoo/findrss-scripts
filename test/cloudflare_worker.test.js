@@ -7,10 +7,26 @@ import { script_names } from "./support/script_sources.js";
 import { check_route } from "../scripts/route_checks.js";
 import { api_route_cases, route_cases } from "../worker/catalog.js";
 import { ERRORS } from "../worker/errors.js";
+import { script_configuration } from "../worker/execute.js";
 
 const origin = "https://scripts.example";
 const request = (path, env = {}, headers) => worker.fetch(new Request(origin + path, { headers }), env);
 const upstream_feed = '<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom"><title>Releases</title><entry><id>tag:github.com,2008:1/v1</id><title>v1.0</title><link rel="alternate" href="https://github.com/ltaoo/wx_channels_download/releases/tag/v1"/><updated>2026-10-26T01:00:00Z</updated><content>Release content</content></entry></feed>';
+
+test("SCRIPT_CONFIG 支持 JSON 变量和 JSON 字符串，并校验视频号必填字段", () => {
+  const entry = { file: "rss/wxchannels.js", route_index: 0,
+    script: scripts.find(script => script.file === "rss/wxchannels.js") };
+  const fields = { api_url: "https://api.example/list", detail_url: "https://api.example/detail", auth_token: "service-token" };
+  const config = { [entry.file]: fields };
+  for (const value of [config, JSON.stringify(config)]) {
+    const { metadata } = script_configuration(entry, { SCRIPT_CONFIG: value });
+    assert.deepEqual(metadata.config, { ...fields, PlayerHostname: "/video.html" });
+  }
+  assert.equal(Object.hasOwn(fields, "PlayerHostname"), false);
+  for (const value of [null, [], true, 1, "{", { [entry.file]: { detail_url: fields.detail_url, auth_token: fields.auth_token } }]) {
+    assert.throws(() => script_configuration(entry, { SCRIPT_CONFIG: value }), { code: "CONFIG_INVALID" });
+  }
+});
 
 test("报告首页与资源无需令牌，未提供报告时返回 404，API 与 Debug 保留鉴权", async () => {
   for (const path of ["/", "/index.html"]) {
