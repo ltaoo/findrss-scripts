@@ -343,15 +343,24 @@ test("YouTube Shorts 大详情页只将 meta 交给节点解析器，忽略脚�
     '<style>/*' + fake_meta + '*/</style>' +
     '<meta content="2026-10-16T12:00:00&#43;08:00" itemprop="datePublished">' +
     '</head><body>' + fake_meta + '<div>正文</div>'.repeat(10000) + '</body></html>';
-  const guarded_source = source.replace('import { utils } from "@findrss/util";', `
+  const { build } = await import("esbuild");
+  const site = read_script("sites/youtube.js").replace('import { utils } from "@findrss/util";', `
 import { utils as original_utils } from "@findrss/util";
 const utils = { ...original_utils, document_nodes(html) {
-  if (html.length > 4096 || /<(?:script|style|div)\\b/i.test(html)) {
-    throw new Error("节点解析器不应接收完整详情页");
-  }
+  if (html.length > 4096 || /<(?:script|style|div)\\b/i.test(html)) throw new Error("节点解析器不应接收完整详情页");
   return original_utils.document_nodes(html);
 } };
 `);
+  assert.notEqual(site, read_script("sites/youtube.js"), "必须对 Site 中的解析器施加保护");
+  const bundled = await build({
+    stdin: { contents: source + '\nexport const kind = "rss";', loader: "js" },
+    bundle: true, write: false, format: "esm", platform: "neutral", external: ["@findrss/core", "@findrss/util", "@findrss/get"],
+    plugins: [{ name: "guard-site-parser", setup(build) {
+      build.onResolve({ filter: /^@findrss\/sites\/youtube$/ }, () => ({ path: "youtube", namespace: "guard-site" }));
+      build.onLoad({ filter: /.*/, namespace: "guard-site" }, () => ({ contents: site, loader: "js" }));
+    } }],
+  });
+  const guarded_source = bundled.outputFiles[0].text;
   const { feed } = await run_html(t, async url => new Response(url.includes("/@example/")
     ? "<script>var ytInitialData = " + JSON.stringify(data) + ";</script>" : page), [], 1, guarded_source, { detail: "1" });
   assert.equal(feed.items.length, 3);

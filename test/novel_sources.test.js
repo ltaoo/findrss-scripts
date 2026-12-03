@@ -72,7 +72,14 @@ test("30 个新书源均生成独立脚本，产物与模板一致", async () =>
   const sources = JSON.parse(await readFile(new URL("../scripts/novel_sources.json", import.meta.url), "utf8"));
   const template = await readFile(new URL("../scripts/templates/novel_chapters.js.txt", import.meta.url), "utf8");
   assert.deepEqual(sources.map(source => source.key).sort(), fixtures.map(fixture => fixture.key).sort());
-  for (const source of sources) assert.equal(scripts.get(source.key).source, template.replace("__SOURCE__", JSON.stringify(source, null, 2)));
+  for (const source of sources) {
+    const key = /^\d/.test(source.key) ? "site_" + source.key : source.key;
+    const site_class = key.split("_").map(part => part[0].toUpperCase() + part.slice(1)).join("") + "Site";
+    assert.equal(scripts.get(source.key).source, template.replaceAll("__SITE_CLASS__", site_class).replaceAll("__SITE_KEY__", key));
+    const site = await readFile(new URL("../sites/" + key + ".js", import.meta.url), "utf8");
+    assert.ok(site.includes(JSON.stringify(source, null, 2)));
+    assert.match(site, /extends NovelSite/);
+  }
 });
 
 for (const fixture of fixtures) test(fixture.key + "：完整目录、稳定 ID、去重、倒序及 XML 输出", async t => {

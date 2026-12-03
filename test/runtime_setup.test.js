@@ -15,6 +15,7 @@ test("旧巡检运行时可重复安装当前补丁，保留依赖缓存和未�
   await cp(new URL("../scripts/prepare_runtime.js", import.meta.url), join(root, "scripts/prepare_runtime.mjs"));
   await cp(new URL("../scripts/patches", import.meta.url), join(root, "scripts/patches"), { recursive: true });
   await cp(new URL("../scripts/runtime", import.meta.url), join(root, "scripts/runtime"), { recursive: true });
+  await cp(new URL("../sites", import.meta.url), join(root, "sites"), { recursive: true });
   await cp(new URL("../rss", import.meta.url), join(root, "rss"), { recursive: true });
   execFileSync("git", ["clone", "--shared", fileURLToPath(new URL("../.runtime/findrss-worker", import.meta.url)), runtime], { stdio: "pipe" });
   await mkdir(join(runtime, "node_modules"));

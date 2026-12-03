@@ -8,12 +8,12 @@ const { compile_script_module, execute_script } = await import("findrss-worker/s
 const source = read_script("clip/baidu_weather.js");
 const compiled = await compile_script_module(source);
 const fixture = await readFile(new URL("./fixtures/baidu_weather.html", import.meta.url), "utf8");
-const cookie = JSON.parse(source.match(/const baidu_cookie = ("[^"]*");/)[1]);
+const cookie = JSON.parse(read_script("sites/baidu.js").match(/const clip_baidu_cookie = ("[^"]*");/)[1]);
 const context = { method: "GET", pathname: "/baidu/s/weather/上海", params: { city: "上海" }, query: {} };
 const run = async (params = context.params) => JSON.parse((await execute_script(source, compiled.metadata, null, { ...context, params })).output);
 const page = value => "<!--s-data:" + JSON.stringify(value) + "--><div></div>";
 
-test("百度天气 Clip 元数据完整，Cookie 保留在源码中，不进入公开元数据", () => {
+test("百度天气 Clip 元数据完整，Cookie 保留在 Site 中，不进入公开元数据", () => {
   assert.equal(compiled.error, "");
   assert.equal(compiled.metadata.kind, "clip");
   assert.equal(compiled.metadata.version, "1.0.0");
