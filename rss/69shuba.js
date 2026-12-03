@@ -1,10 +1,20 @@
-import { Site69shubaSite, rss_config_schema as config_schema } from "@findrss/sites/site_69shuba";
-import { RSSScript } from "@findrss/core";
+import { utils } from "@findrss/util";
+import { RSSScript, Result } from "@findrss/core";
 
 export const version = "1.3.0";
-
-export { config_schema };
-
+export const config_schema = {
+  type: "object",
+  properties: {
+    use_cookies: {
+      type: "boolean", title: "使用已授权的站点 Cookie", default: false,
+      description: "可手动启用已同步 Cookie；浏览器验证成功后，宿主自动保存并复用验证状态。",
+    },
+    user_agent: {
+      type: "string", title: "Cookie 对应浏览器的 User-Agent", minLength: 1, maxLength: 4096,
+      default: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36",
+    },
+  },
+};
 export const permissions = {
   cookies: [{
     id: "site", origin: "https://www.69shuba.com", path_prefix: "/",
@@ -12,7 +22,6 @@ export const permissions = {
     purpose: "复用已通过访问验证的小说目录会话",
   }],
 };
-
 // Favicon: https://cdn.cdnshu.com/favicon.ico
 // 保留原图像素网格，确保颜色、透明度和轮廓与上游一致。
 export const platform = {
@@ -21,11 +30,285 @@ export const platform = {
 };
 
 export class Source69shubaChaptersRSS extends RSSScript {
-  fetch(ctx) { return new Site69shubaSite(ctx).source69shuba_chapters(); }
+  async fetch(ctx) {
+    try {
+      const result_1 = Source69shubaChaptersRSS.book_id(ctx);
+      if (result_1.error) return result_1;
+      const id = result_1.data;
+      const link = "https://www.69shuba.com/book/" + id + ".htm";
+      const result_2 = await Source69shubaChaptersRSS.fetch_document(
+        ctx,
+        link,
+        "https://www.69shuba.com/",
+      );
+      if (result_2.error) return result_2;
+      const root = result_2.data;
+      const more = Source69shubaChaptersRSS.nodes(root, function (node) {
+        return (
+          node.tag === "a" &&
+          Source69shubaChaptersRSS.has_class(node, "more-btn") &&
+          Source69shubaChaptersRSS.text(node).replace(/\s/g, "") === "完整目录"
+        );
+      })[0];
+      const result_3 = utils.absolute_url(more?.attrs.href, link);
+      if (result_3.error) return result_3;
+      const directory_url = result_3.data;
+      if (
+        !/^https:\/\/(?:www\.)?69shuba\.com\/book\/\d+\/$/.test(
+          directory_url,
+        ) ||
+        !directory_url.endsWith("/" + id + "/")
+      ) {
+        return Result.Err(
+          "69书吧页面缺少有效的完整目录链接",
+          "UPSTREAM_INVALID_RESPONSE",
+        );
+      }
+      const result_4 = await Source69shubaChaptersRSS.fetch_document(
+        ctx,
+        directory_url,
+        link,
+      );
+      if (result_4.error) return result_4;
+      const directory_root = result_4.data;
+      const directory =
+        utils.first(directory_root, "#catalog") ||
+        Source69shubaChaptersRSS.first_class(directory_root, "mu_contain") ||
+        Source69shubaChaptersRSS.nodes(directory_root, function (node) {
+          return node.attrs.id === "chapterlist";
+        })[0] ||
+        Source69shubaChaptersRSS.first_class(directory_root, "mulu_list") ||
+        Source69shubaChaptersRSS.first_class(directory_root, "catalog");
+      if (!directory) {
+        return Result.Err(
+          "69书吧页面缺少章节目录",
+          "UPSTREAM_INVALID_RESPONSE",
+        );
+      }
+      const title =
+        Source69shubaChaptersRSS.meta(root, "og:novel:book_name") ||
+        Source69shubaChaptersRSS.text(
+          Source69shubaChaptersRSS.nodes(root, function (node) {
+            return node.tag === "h1";
+          })[0],
+        );
+      const name = Source69shubaChaptersRSS.meta(root, "og:novel:author");
+      const rows = utils.select(directory, "li");
+      const result_5 = Source69shubaChaptersRSS.chapter_items(
+        rows.length ? rows : utils.select(directory, "a[href]"),
+        "69shuba",
+        directory_url,
+        {
+          name: name || title,
+          uri: link,
+        },
+      );
+      if (result_5.error) return result_5;
+      const items = result_5.data;
+      if (!items.length) {
+        return Result.Err(
+          "69书吧完整目录没有章节",
+          "UPSTREAM_INVALID_RESPONSE",
+        );
+      }
+      const result_6 = Source69shubaChaptersRSS.feed(
+        ctx,
+        "69shuba",
+        link,
+        title,
+        name,
+        Source69shubaChaptersRSS.meta(root, "og:image") ||
+          Source69shubaChaptersRSS.nodes(
+            Source69shubaChaptersRSS.first_class(root, "bookbox") || root,
+            function (node) {
+              return node.tag === "img";
+            },
+          )[0]?.attrs.src,
+        items,
+      );
+      if (result_6.error) return result_6;
+      return Result.Ok(result_6.data);
+    } catch (error) {
+      return Result.Err(error, error?.code ?? "UPSTREAM_INVALID_RESPONSE");
+    }
+  }
+  static nodes(root, matches) {
+    const result = [];
+    for (const child of root.children) {
+      if (matches(child)) {
+        result.push(child);
+      }
+      result.push(...Source69shubaChaptersRSS.nodes(child, matches));
+    }
+    return result;
+  }
+  static has_class(node, name) {
+    return String(node.attrs.class || "")
+      .split(/\s+/)
+      .includes(name);
+  }
+  static raw_text(node) {
+    return node
+      ? node.text +
+          node.children.map(Source69shubaChaptersRSS.raw_text).join("")
+      : "";
+  }
+  static text(node) {
+    return Source69shubaChaptersRSS.raw_text(node).replace(/\s+/g, " ").trim();
+  }
+  static first_class(root, name) {
+    return Source69shubaChaptersRSS.nodes(root, function (node) {
+      return Source69shubaChaptersRSS.has_class(node, name);
+    })[0];
+  }
+  static meta(root, name) {
+    return (
+      Source69shubaChaptersRSS.nodes(root, function (node) {
+        return (
+          node.tag === "meta" &&
+          (node.attrs.property === name || node.attrs.name === name)
+        );
+      })[0]?.attrs.content || ""
+    );
+  }
+  static async fetch_document(ctx, url, referer) {
+    try {
+      let result_7 = await Source69shubaChaptersRSS.request_text(ctx, url, {
+        headers: {
+          Referer: referer,
+          Accept: "text/html,application/xhtml+xml",
+          "Accept-Language": "zh-CN,zh;q=0.9",
+          "User-Agent":
+            ctx.config?.user_agent || config_schema.properties.user_agent.default,
+        },
+      });
+      const challenge = /<title>\s*(?:Just a moment|Attention Required)|_cf_chl_opt|id=["']challenge-form["']/i;
+      if (
+        ctx.env?.BROWSER_ENABLED && (["UPSTREAM_ACCESS_DENIED", "UPSTREAM_AUTH_REQUIRED", "SCRIPT_COOKIE_PERMISSION_REQUIRED", "COOKIE_REQUIRED"].includes(result_7.code) ||
+        (!result_7.error && challenge.test(result_7.data)))
+      ) {
+        ctx.log("69书吧访问验证，改用浏览器读取", { url });
+        const rendered = await Source69shubaChaptersRSS.navigate(ctx, url, {
+          selector: url.endsWith(".htm") ? ".bookbox" : "#catalog, .mu_contain, #chapterlist, .mulu_list",
+          wait_ms: 0,
+        });
+        if (rendered.error) return rendered;
+        result_7 = rendered;
+      }
+      if (result_7.error) return result_7;
+      if (challenge.test(result_7.data)) {
+        return Result.Err("69书吧仍需完成访问验证，请启用 BROWSER_ENABLED 或同步有效 Cookie", "UPSTREAM_AUTH_REQUIRED");
+      }
+      const result_8 = utils.document_nodes(result_7.data);
+      if (result_8.error) return result_8;
+      return Result.Ok(result_8.data);
+    } catch (error) {
+      return Result.Err(error, error?.code ?? "UPSTREAM_INVALID_RESPONSE");
+    }
+  }
+  static chapter_items(rows, platform, base, author) {
+    try {
+      const seen = new Set();
+      const items = [];
+      for (const row of rows) {
+        const node = row.tag === "a" ? row : utils.first(row, "a[href]");
+        if (!node) continue;
+        const result_9 = utils.absolute_url(node.attrs.href, base);
+        if (result_9.error) return result_9;
+        const link = result_9.data;
+        const title = Source69shubaChaptersRSS.text(node);
+        if (!link || !title || seen.has(link)) {
+          continue;
+        }
+        seen.add(link);
+        const number = row.attrs["data-num"] || node.attrs["data-num"] || "";
+        items.push({
+          id: platform + ":chapter:" + link,
+          title,
+          link,
+          description: "",
+          author,
+          index: /^\d+$/.test(number)
+            ? Number(number)
+            : items.length + 1,
+        });
+      }
+      items.sort(function (a, b) {
+        return b.index - a.index;
+      });
+      for (const item of items) {
+        delete item.index;
+      }
+      return Result.Ok(items);
+    } catch (error) {
+      return Result.Err(error, error?.code ?? "UPSTREAM_INVALID_RESPONSE");
+    }
+  }
+  static feed(
+    ctx,
+    platform,
+    link,
+    title,
+    author_name,
+    image,
+    items,
+    description = "",
+  ) {
+    try {
+      if (!title) {
+        return Result.Err(
+          platform + " 页面缺少小说标题，可能为验证页面",
+          "UPSTREAM_INVALID_RESPONSE",
+        );
+      }
+      const result_10 = utils.absolute_url(image, link);
+      if (result_10.error) return result_10;
+      return Result.Ok({
+        id: platform + ":book:" + ctx.params.book_id,
+        title: title + " · 章节更新",
+        link,
+        description,
+        language: platform === "ttk" ? "zh-tw" : "zh-cn",
+        author: {
+          name: author_name || title,
+          uri: link,
+        },
+        image:
+          result_10.data || (ctx.public_origin || "") + "/findrss-logo.png",
+        updated: null,
+        items,
+        extra: {
+          view: "article",
+          show_thumbnails: true,
+          proxy_images: true,
+          tags: ["小说", platform],
+        },
+      });
+    } catch (error) {
+      return Result.Err(error, error?.code ?? "UPSTREAM_INVALID_RESPONSE");
+    }
+  }
+  static book_id(ctx, pattern = /^\d{1,24}$/) {
+    try {
+      const id = String(ctx.params?.book_id || "");
+      if (!pattern.test(id)) {
+        return Result.Err("book_id 无效", "INVALID_PARAMETER");
+      }
+      return Result.Ok(id);
+    } catch (error) {
+      return Result.Err(error, error?.code ?? "UPSTREAM_INVALID_RESPONSE");
+    }
+  }
+  static async request_text(ctx, url, options = {}) {
+    if (ctx.config?.use_cookies) {
+      const acquired = await ctx.cookies.get("site");
+      if (acquired.error) return acquired;
+      return utils.request_text(ctx, url, { ...options, cookies: acquired.data });
+    }
+    return utils.request_text(ctx, url, options);
+  }
 }
-
 const script = new Source69shubaChaptersRSS();
-
 export const route = {
   name: "69书吧小说章节",
   path: "/69shuba/book/:book_id",

@@ -1,6 +1,6 @@
 # 详细使用说明
 
-平台采集实现位于本仓库的 `sites/`，`hot/`、`rss/`、`clip/`、`detect/` 和 `get/` 中的入口通过 `@findrss/sites/<名称>` 实例化 Site 并调用方法，见 [Site 说明](../sites/README.md)。下文的测试与构建命令在本仓库根目录运行。完整清单见[仓库首页](../README.md)。
+独立脚本位于本仓库的 `hot/`、`rss/`、`clip/`、`detect/` 和 `get/`。每个文件内嵌平台请求与解析逻辑，只依赖 FindRSS 宿主 SDK，可单独复制导入。下文的测试与构建命令在本仓库根目录运行。完整清单见[仓库首页](../README.md)。
 
 # 脚本示例
 
@@ -22,7 +22,7 @@ Get 脚本使用统一结构：`content` 保存内容与 `source_url`，`account
 
 ## RSS 与热榜
 
-RSS 入口从 `@findrss/core` 导入 `RSSScript`，调用 Site 的采集方法。Site 内部使用 `utils` 与 `Result` 完成接口请求、解析和错误传播。
+RSS 脚本从 `@findrss/core` 导入 `RSSScript` 和 `Result`，从 `@findrss/util` 导入 `utils`；平台请求、解析和错误传播均在当前脚本中完成。
 
 两类脚本都通过 `export const route = { path, handler, ... }` 或 `routes` 注册路径，模块级 `export const kind = "rss"` / `"hot"` 区分脚本类型；未声明时兼容文件头 `/** RSS */` / `/** HOT */` 和基类推断。脚本声明的 `route.path` 始终可以直接访问，访问前缀由 `kind` 决定：RSS 可使用 `/rss`、`/atom`（XML）和 `/api/rss`（JSON），Hot 可使用 `/api/hot` 或 `/hot`（JSON）；Clip、Detect 和 Get 分别使用 `/api/clip`/`/clip`、`/api/detect`/`/detect`、`/api/get`/`/get`。`/debug/<path>` 返回诊断 HTML。例如 Hot 脚本注册 `/douyin/aweme/v1/web/hot/search/list`，可访问 `/douyin/aweme/v1/web/hot/search/list`、`/api/hot/douyin/aweme/v1/web/hot/search/list` 或 `/hot/douyin/aweme/v1/web/hot/search/list`。路径参数和查询参数保留，仍需满足路由公开性、访问凭证及 Cookie 授权要求。
 

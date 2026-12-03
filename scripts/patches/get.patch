@@ -60,12 +60,11 @@
    ClipScript: { value: ClipScript },
 --- a/server/infra/script_sandbox.js
 +++ b/server/infra/script_sandbox.js
-@@ -43,6 +43,12 @@
+@@ -43,6 +43,11 @@
  } from "./script_sources.js";
  import { script_result_helpers_source } from "./script_result.js";
  import { script_classes_source } from "./script_classes.js";
 +import { script_get_source } from "./script_get.js";
-+import { script_catalog_source } from "./script_catalog.js";
 +import { cookie_header } from "./rss_cookies.js";
 +import { ScriptHttpSession } from "./get_session.js";
 +import { get_crypto } from "./get_crypto.js";
@@ -73,7 +72,7 @@
  import { script_util_source } from "./script_util.js";
  import { script_type } from "../lib/script_type.js";
  import { ScriptCookiePermissionsModel } from "../domain/script_cookie_permissions.js";
-@@ -58,15 +64,15 @@
+@@ -58,15 +63,15 @@
  
  // 基类与 Result 以模块形式提供给新脚本，全局绑定继续兼容旧脚本。
  function script_core_source() {
@@ -84,11 +83,11 @@
  
  function inject_script_globals(vm) {
 -  vm.runtime.setModuleLoader(name => name === "@findrss/util"
-+  vm.runtime.setModuleLoader(name => name === "@findrss/get" ? script_get_source() : script_catalog_source(name) || (name === "@findrss/util"
++  vm.runtime.setModuleLoader(name => name === "@findrss/get" ? script_get_source() : name === "@findrss/util"
      ? script_util_source()
      : name === "@findrss/core"
 -      ? script_core_source() : { error: new Error("脚本不支持导入模块：" + name) });
-+      ? script_core_source() : { error: new Error("脚本不支持导入模块：" + name) }));
++      ? script_core_source() : { error: new Error("脚本不支持导入模块：" + name) });
    const result = vm.evalCode(script_result_helpers_source() + "\n" + script_classes_source(), "script-globals.js");
    if (result.error) {
      const message = sandbox_error_text(vm, result.error);

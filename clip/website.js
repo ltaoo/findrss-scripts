@@ -21,24 +21,30 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
-import { WebsiteSite } from "@findrss/sites/website";
-import { ClipScript } from "@findrss/core";
-
+import { ClipScript, Result } from "@findrss/core";
 export const kind = "clip";
-
 export const version = "1.0.1";
-
 export const platform = {
   name: "通用网页",
   icon: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#98a0ae\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" data-n=\"website-platform-icon\"><circle cx=\"12\" cy=\"12\" r=\"8.5\" data-n=\"website-icon-circle-1\" /><ellipse cx=\"12\" cy=\"12\" rx=\"3.6\" ry=\"8.5\" data-n=\"website-icon-ellipse-2\" /><path d=\"M3.7 9.4h16.6M3.7 14.6h16.6\" data-n=\"website-icon-path-3\" /></svg>",
 };
 
 class WebsiteClip extends ClipScript {
-  fetch(ctx) { return new WebsiteSite(ctx).clip(); }
+  async fetch(ctx) {
+    const query = ctx.query;
+    const link = query.url;
+    const captured = await ctx.clip.capture(link, {
+      selector: query.selector,
+      viewport: { width: Number(query.viewport_width ?? 1440), height: Number(query.viewport_height ?? 900) },
+      wait_ms: Number(query.wait_ms ?? 1000),
+      id_prefix: query.id_prefix || "",
+    });
+    if (captured.error) return captured;
+    return Result.Ok({ title: captured.data.title || "网页区域", link,
+      html: captured.data.html, stats: captured.data.stats });
+  }
 }
-
 const script = new WebsiteClip();
-
 export const route = {
   path: "/web/region", name: "网页区域剪藏",
   example: "/web/region?url=https%3A%2F%2Fexample.com%2F&selector=body",

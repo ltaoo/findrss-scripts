@@ -4,7 +4,7 @@
 
 <h1 data-n="project-title" align="center">findrss-scripts</h1>
 
-<p data-n="project-tagline" align="center">FindRSS 采集脚本库<br data-n="tagline-break">使用 Site 模块共享平台采集，也可独立部署到 Cloudflare Workers</p>
+<p data-n="project-tagline" align="center">FindRSS 采集脚本库<br data-n="tagline-break">每个脚本可单独导入，也可独立部署到 Cloudflare Workers</p>
 
 <p data-n="project-navigation" align="center">
   <a data-n="market-link" href="https://ltaoo.github.io/findrss-scripts/">脚本市场</a> ·
@@ -16,7 +16,7 @@
 
 本仓库集中维护 [FindRSS](https://github.com/ltaoo/findrss-worker) 的 **175 个采集脚本**，覆盖文章、视频、作者动态、小说章节、排行榜、网页剪藏与内容变化检测。
 
-**使用支持 Site 模块的 FindRSS 运行时导入脚本，或将本仓库独立部署为 Worker 直接通过 HTTP 调用。** 独立部署自动加载全部脚本，不包含管理后台、订阅管理或检测历史存储。
+**复制单个脚本导入 FindRSS，或将本仓库独立部署为 Worker 直接通过 HTTP 调用。** 独立部署自动加载全部脚本，不包含管理后台、订阅管理或检测历史存储。
 
 ## 能做什么
 
@@ -28,7 +28,7 @@
 | [Detect 内容检测](#detect-内容检测2-个) | 2 | 采集内容快照，供后台检测任务持续比较变化 | `/api/detect`、`/detect` |
 | [Get 提取](#get-提取26-个) | 26 | 从链接提取正文、目录、附件、图片、音视频及播放清单 | `/api/get`、`/get` |
 
-同平台的请求、鉴权和解析统一位于 [`sites/`](sites/README.md)，入口脚本引入并实例化 Site，调用对应方法。构建自动注册 `@findrss/sites/<名称>`。
+每个 `.js` 文件包含自身完整的平台请求、鉴权和解析逻辑，可单独复制导入，不依赖仓库中的其他脚本或平台模块。公共能力由 FindRSS 宿主 SDK 提供；Get 需要支持 `@findrss/get` 的运行时。
 
 脚本从沙箱模块 `@findrss/core` 导入 `RSSScript`、`HotRankScript`、`ClipScript`、`DetectScript`、`GetScript` 和 `Result`，从 `@findrss/util` 导入 `utils`，不能直接作为普通 Node.js 脚本执行。
 
@@ -37,7 +37,7 @@
 ### 导入 FindRSS 后台
 
 1. **选择脚本**：打开[脚本市场](https://ltaoo.github.io/findrss-scripts/)搜索来源，或在下方[完整清单](#完整脚本清单)点击文件链接，打开 Raw 源码并复制全部内容。
-2. **新建并配置**（宿主需已加载 Site 模块）：在 FindRSS 后台「脚本」中选择对应类型，粘贴源码，填写脚本所需配置；依赖 Cookie 的脚本需先同步对应站点的 Cookie，并确认脚本权限。
+2. **新建并配置**：在 FindRSS 后台「脚本」中选择对应类型，粘贴源码，填写脚本所需配置；依赖 Cookie 的脚本需先同步对应站点的 Cookie，并确认脚本权限。
 3. **调试并发布**：填写具体路由，运行 Debug 检查采集结果，确认后发布并启用。
 4. **使用结果**：RSS 地址可添加到阅读器；Hot 可用于热榜；Clip 可在后台创建剪藏，获得固定 HTML / iframe 链接；Detect 需在后台创建内容检测任务，持续保存基线并比较变化。
 
@@ -368,7 +368,7 @@ npm run openapi
 
 ## 开发与验证
 
-平台采集实现位于 `sites/`，类型入口分别位于 `rss/`、`hot/`、`clip/`、`detect/`、`get/`；`worker/` 提供独立 HTTP 入口，`scripts/` 负责构建和巡检，`test/` 维护单测与回包夹具。新增脚本放入对应类型目录，构建时会自动发现，无需手工注册。
+独立脚本分别位于 `rss/`、`hot/`、`clip/`、`detect/`、`get/`，每个文件内嵌所需的平台实现；`worker/` 提供独立 HTTP 入口，`scripts/` 负责构建和巡检，`test/` 维护单测与回包夹具。新增脚本放入对应类型目录，构建时会自动发现，无需手工注册。
 
 使用 Node.js 22.19.0 或更新版本，在本仓库根目录运行：
 

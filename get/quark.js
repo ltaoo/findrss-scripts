@@ -1,20 +1,20 @@
-import { QuarkSite } from "@findrss/sites/quark";
-import { GetScript } from "@findrss/core";
+import { GetScript, Result } from "@findrss/core";
+import { utils } from "@findrss/util";
+import { get } from "@findrss/get";
 
 export const kind = "get";
-
 export const version = "1.0.0";
-
 export const platform = {"name": "夸克网盘", "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#98a0ae\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" data-n=\"website-platform-icon\"><circle cx=\"12\" cy=\"12\" r=\"8.5\" data-n=\"website-icon-circle-1\" /><ellipse cx=\"12\" cy=\"12\" rx=\"3.6\" ry=\"8.5\" data-n=\"website-icon-ellipse-2\" /><path d=\"M3.7 9.4h16.6M3.7 14.6h16.6\" data-n=\"website-icon-path-3\" /></svg>"};
-
 export const permissions = {"cookies": [{"id": "account_0", "origin": "https://pan.quark.cn", "path_prefix": "/", "names": ["__puus", "__pus", "__kp", "__kps", "__ktd", "__uid", "ctoken", "web-grey-id", "tfstk", "b-user-id"], "purpose": "读取用户授权的内容详情与播放信息，不将 Cookie 返回到提取结果"}, {"id": "account_1", "origin": "https://drive-pc.quark.cn", "path_prefix": "/", "names": ["__puus", "__pus", "__kp", "__kps", "__ktd", "__uid", "ctoken", "web-grey-id", "tfstk", "b-user-id"], "purpose": "读取用户授权的内容详情与播放信息，不将 Cookie 返回到提取结果"}]};
 
 class Extractor extends GetScript {
-  fetch(ctx) { return new QuarkSite(ctx).get(); }
+  async fetch(ctx) {
+    try { return Result.Ok(await get.drive(ctx, "quark")); }
+    catch (error) { return Result.Err(error, error.code || "UPSTREAM_INVALID_RESPONSE"); }
+  }
 }
 
 const script = new Extractor();
-
 export const route = {
   path: "/quark/get", name: "夸克网盘", url: "pan.quark.cn", maintainers: ["findrss"],
   example: "/quark/get?url=https%3A%2F%2Fpan.quark.cn%2Fs%2F1080a7210964%23%2Flist%2Fshare",

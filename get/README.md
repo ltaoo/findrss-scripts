@@ -1,6 +1,6 @@
 # Get 提取脚本
 
-从页面链接提取内容并返回统一 JSON。脚本导出 `kind = "get"`、`version`、`platform` 和 `route` / `routes`，从 `@findrss/core` 导入 `GetScript`。`fetch(ctx)` 实例化对应的 `@findrss/sites/<平台>` 并调用 `get()`，Site 负责平台采集，宿主共享规范化与校验逻辑。
+从页面链接提取内容并返回统一 JSON。脚本导出 `kind = "get"`、`version`、`platform` 和 `route` / `routes`，从 `@findrss/core` 导入 `GetScript`。每个文件内嵌自身完整的平台请求与解析逻辑，`fetch(ctx)` 直接返回提取结果，宿主负责规范化与校验。单独复制一个文件即可导入，无需其他平台脚本或模块。
 
 ## 支持的平台
 
@@ -35,7 +35,7 @@
 | [youtube.js](youtube.js) | YouTube | 观看页、Shorts、直播和短链 | 公开可播放格式 |
 | [zhihu.js](zhihu.js) | 知乎 | 回答、问题、专栏、视频 | 访问验证可能需要浏览器或登录 |
 
-脚本使用沙箱模块 `@findrss/get` 共用 URL、页面数据、正文、目录、HLS 和网盘解析；爱奇艺、腾讯视频、优酷的完整剧集目录在同一 Site 内复用目录采集模型。新增 Get 脚本需要本仓库补丁运行时及这些内置模块，不能直接复制到未升级的原始运行时。
+脚本使用沙箱模块 `@findrss/get` 共用 URL、页面数据、正文、目录、HLS 和网盘解析；爱奇艺、腾讯视频、优酷的完整剧集目录解析也直接内嵌在各自脚本中。新增 Get 脚本需要本仓库补丁运行时及这些内置模块，不能直接复制到未升级的原始运行时。
 
 默认匿名访问，可选 Cookie 缺失时回退匿名请求。Cookie 句柄只能访问声明的站点；媒体结果不包含账号 Cookie 或服务令牌。视频号 `detail_url` / `auth_token` 支持已有详情服务；未配置时，`oid/nid` 使用在线设备能力，`sph` 依赖用户授权的元宝 Cookie。飞书配置 `cookie` 时必须同时指定与链接完全相同的 `tenant_origin`。飞书、抖音和网盘请求可通过 `session: true` 在本次执行内衔接上游设置的匿名会话；按域名、路径、Secure 和有效期限制 Cookie，不持久保存，也不返回账号 Cookie。
 
