@@ -78,10 +78,18 @@ test("市场搜索忽略大小写及首尾空白，支持名称、类型、文�
   assert.equal(model.visible_ids.length, 1);
 });
 
-test("四个分类默认 RSS，与搜索组合筛选并保留关键词，支持键盘循环切换", () => {
+test("仅 Get 的巡检市场默认显示 Get，空目录仍默认 RSS", () => {
+  const model = create_market_model([{ id: "get", kind: "get", search_text: "视频提取" }]);
+  assert.equal(model.kind, "get");
+  assert.deepEqual(model.visible_ids, ["get"]);
+  assert.equal(create_market_model([]).kind, "rss");
+});
+
+test("五个分类默认 RSS，与搜索组合筛选并保留关键词，支持键盘循环切换", () => {
   const model = create_market_model([...scripts,
     { id: "clip", kind: "clip", search_text: "GitHub 剪藏" },
     { id: "detect", kind: "detect", search_text: "GitHub 监测" },
+    { id: "get", kind: "get", search_text: "YouTube 提取" },
   ]);
   assert.equal(model.kind, "rss");
   for (const kind of model.kinds) {
@@ -97,7 +105,7 @@ test("四个分类默认 RSS，与搜索组合筛选并保留关键词，支持�
   assert.deepEqual(model.visible_ids, ["clip"]);
   model.select_kind("invalid");
   assert.equal(model.kind, "clip");
-  for (const [key, kind] of [["Home", "rss"], ["ArrowLeft", "detect"], ["ArrowRight", "rss"], ["End", "detect"]]) {
+  for (const [key, kind] of [["Home", "rss"], ["ArrowLeft", "get"], ["ArrowRight", "rss"], ["End", "get"]]) {
     assert.equal(model.move_tab(key), true);
     assert.equal(model.kind, kind);
   }
@@ -414,7 +422,7 @@ test("生成 GET URL 和可执行的 POST curl，编码参数，安全引用 she
 
 test("Debug 和 RSS 链接统一访问别名，保留声明中的同名前缀，非订阅路由不生成 RSS", async t => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
-  for (const kind of ["rss", "hot", "clip", "detect"]) {
+  for (const kind of ["rss", "hot", "clip", "detect", "get"]) {
     const paths = ["/bilibili/:id/dynamic", "/rss/example/:id", "/img/example/:id"];
     const routes = route_request_models([{ file: kind + "/example.js", metadata: { kind, routes: paths.map((path, route_index) => ({
       path, route_index, example: path.replace(":id", "42") + "?q=%E4%B8%8A%E6%B5%B7",

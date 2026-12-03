@@ -1,6 +1,7 @@
 import { group_scripts } from "./script_groups.js";
 
 export function create_market_model(scripts, write_clipboard, storage) {
+  const kinds = ["rss", "hot", "clip", "detect", "get"];
   const routes = new Map(scripts.flatMap(script => script.routes || []).map(route => [route.key, route]));
   const read_saved = key => {
     try {
@@ -20,7 +21,7 @@ export function create_market_model(scripts, write_clipboard, storage) {
     return { baseURL: url.href.replace(/\/+$/, ""), token: value.token.trim() };
   };
   const model = {
-    scripts, kinds: ["rss", "hot", "clip", "detect"], kind: "rss", query: "", message: "", message_timer: null, copying: false, inspection: null,
+    scripts, kinds, kind: kinds.find(kind => scripts.some(script => script.kind === kind)) || "rss", query: "", message: "", message_timer: null, copying: false, inspection: null,
     groups: group_scripts(scripts), collapsed_groups: new Set(["adult"]),
     settings: { baseURL: "", token: "" }, settings_draft: { baseURL: "", token: "" }, settings_open: false, settings_error: "",
     saved_parameters: {}, request: null, example_id: null, example_name: "", route_values: {}, request_status: "", inspection_status: "",

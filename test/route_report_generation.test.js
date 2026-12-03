@@ -42,7 +42,8 @@ for (const { mode, base, args } of [
   await writeFile(join(root, "fetch.js"), `import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 globalThis.fetch = async url => {
-  for (const file of ${JSON.stringify(old_results)}) assert.equal(existsSync("reports/" + file), false, file + " must be removed before requests");
+  for (const file of ${JSON.stringify(old_results.filter(file => file !== "index.html"))}) assert.equal(existsSync("reports/" + file), false, file + " must be removed before requests");
+  assert.equal(existsSync("reports/index.html"), true, "keep the report file watched by local dev");
   if (url.pathname.startsWith("/debug/")) return Response.json({ status: url.pathname.endsWith("failed") ? 503 : 200,
     script: { file: "hot/example.js", route_index: 0 }, phase: "ok", elapsed_ms: 10, request: {}, lines: [], upstream_requests: [],
     timing: { elapsed_ms: 10, stages: [{ name: "脚本执行", started_ms: 0, duration_ms: 10 }], operations: [] } },
@@ -79,6 +80,7 @@ globalThis.fetch = async url => {
   assert.match(markdown, /账号一/);
   assert.match(markdown, /失败账号/);
   const html = await readFile(join(root, "reports/index.html"), "utf8");
+  assert.equal(await readFile(join(root, "dist/report-assets/index.html"), "utf8"), html);
   assert.match(html, /版本：2\.3\.4/);
   assert.match(html, /data:image\/svg\+xml;base64,/);
   assert.match(html, /脚本市场 \(Script Market\)/);
@@ -96,10 +98,12 @@ globalThis.fetch = async url => {
     assert.equal(detail.debug.elapsed_ms, 10);
     assert.equal(detail.inspection.output_valid, sample.output_valid);
     assert.equal(detail.inspection.name, sample.name);
+    assert.equal(await readFile(join(root, "dist/report-assets/details", sample.detail_file), "utf8"), await readFile(join(root, "reports/details", sample.detail_file), "utf8"));
+    if (sample.output_file) assert.equal(await readFile(join(root, "dist/report-assets/responses", sample.output_file), "utf8"), await readFile(join(root, "reports/responses", sample.output_file), "utf8"));
   }
   assert.match(html, /responses\/configured\/one.json/);
   assert.equal([...html.matchAll(/<button data-n="inspect-script"/g)].length, 1);
-  assert.equal([...html.matchAll(/<tr data-n="example-result"/g)].length, 6);
+  assert.equal([...html.matchAll(/<tr data-n="example-result"/g)].length, 5);
   const prefix = mode === "dev" ? "./" : "https://ltaoo.github.io/findrss-scripts/";
   const artifact = html.match(/<a data-n="artifact-link"[^>]*href="([^"]+)"/)[1];
   assert.equal(artifact, prefix + "responses/api/hot/passed.json" + (mode === "dev" ? "" : ".txt"));
@@ -117,8 +121,46 @@ globalThis.fetch = async url => {
   assert.throws(() => execFileSync(process.execPath, ["scripts/check_routes.js", ...args], {
     cwd: root, env: { ...process.env, CHECK_BASE_URL: base, ROUTE_CHECK_CONFIG: ".github/route-checks.json" }, stdio: "pipe",
   }), error => error.status === 1);
-  for (const file of ["routes.json", "routes.md", "README.md", "index.html", "icons", "responses", "details"]) {
+  for (const file of ["routes.json", "routes.md", "README.md", "icons", "responses", "details"]) {
     await assert.rejects(access(join(root, "reports", file)), { code: "ENOENT" });
   }
+  assert.equal(await readFile(join(root, "reports/index.html"), "utf8"), html);
   assert.equal(await readFile(join(root, "reports/cookie-sync-setup.json"), "utf8"), "private setup");
+});
+
+test("--local --kind=get 仅请求并报告 Get，过滤其他类型和其配置样本", async t => {
+  const root = await mkdtemp(join(tmpdir(), "findrss-get-only-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await cp(new URL("../scripts/", import.meta.url), join(root, "scripts"), { recursive: true });
+  await cp(new URL("../assets/", import.meta.url), join(root, "assets"), { recursive: true });
+  for (const name of ["node_modules", ".runtime", "worker"]) await symlink(new URL("../" + name + "/", import.meta.url), join(root, name));
+  await mkdir(join(root, "dist"));
+  await mkdir(join(root, ".github"));
+  await writeFile(join(root, "package.json"), '{"type":"module"}');
+  const scripts = ["get", "rss"].map(kind => ({ file: kind + "/example.js", metadata: { kind, version: "1.0.0", platform: { name: kind, icon: "" },
+    routes: [{ path: "/" + kind, example: "/" + kind, route_index: 0, name: kind }] } }));
+  await writeFile(join(root, "dist/scripts.js"), "export default " + JSON.stringify(scripts));
+  await writeFile(join(root, "dist/routes.json"), JSON.stringify(scripts.map(script => ({ file: script.file, kind: script.metadata.kind,
+    format: script.metadata.kind === "rss" ? "rss_json" : "get", path: "/api/" + script.metadata.kind + "/example", example: "/api/" + script.metadata.kind + "/example", route_index: 0 }))));
+  await writeFile(join(root, ".github/route-checks.json"), JSON.stringify({ "rss_json /api/rss/example": [{ example: "/rss-must-not-run" }] }));
+  await writeFile(join(root, "fetch.js"), `import assert from "node:assert/strict";
+globalThis.fetch = async url => {
+  assert.equal(url.origin, "http://127.0.0.1:8801");
+  assert.ok(url.pathname === "/api/get/example" || url.pathname === "/debug/api/get/example", "不得请求其他脚本：" + url.pathname);
+  return new Response("unavailable", { status: 503 });
+};`);
+  assert.throws(() => execFileSync(process.execPath, ["--import", "./fetch.js", "scripts/check_routes.js", "--local", "--kind=get"], {
+    cwd: root, env: { ...process.env, CHECK_BASE_URL: "", ROUTE_CHECK_CASES: "", CHECK_ACCESS_TOKEN: "" }, stdio: "pipe",
+  }), error => error.status === 1);
+  const report = JSON.parse(await readFile(join(root, "reports/routes.json"), "utf8"));
+  assert.deepEqual(report.scope, { kind: "get" });
+  assert.equal(report.base, "http://127.0.0.1:8801");
+  assert.equal(report.total, 1);
+  assert.equal(report.results[0].file, "get/example.js");
+  assert.deepEqual(report.scripts.map(script => script.file), ["get/example.js"]);
+  const html = await readFile(join(root, "reports/index.html"), "utf8");
+  assert.doesNotMatch(html, /rss\/example\.js/);
+  assert.match(html, /id="tab-get"[^>]*aria-selected="true"/);
+  execFileSync(process.execPath, ["scripts/render_route_report.js"], { cwd: root, stdio: "pipe" });
+  assert.equal(await readFile(join(root, "reports/index.html"), "utf8"), html);
 });

@@ -1,0 +1,31 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { sync_report_assets } from "../scripts/sync_report_assets.js";
+
+test("巡检生成新 JSON 后同步公开产物，保留 Wrangler 监听目录并移除旧文件", async t => {
+  const root = await mkdtemp(join(tmpdir(), "findrss-report-assets-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const source = pathToFileURL(join(root, "reports") + "/");
+  const destination = pathToFileURL(join(root, "assets") + "/");
+  await mkdir(source);
+  await mkdir(new URL("responses/api/get/youtube/", source), { recursive: true });
+  await writeFile(new URL("index.html", source), "<html>report</html>");
+  await writeFile(new URL("responses/api/get/youtube/get.first.json", source), '{"kind":"get"}');
+  await writeFile(new URL("cookie-sync-setup.json", source), "private");
+  await sync_report_assets(source, destination);
+  const inode = (await stat(destination)).ino;
+  await rm(new URL("responses/api/get/youtube/get.first.json", source));
+  await writeFile(new URL("responses/api/get/youtube/get.second.json", source), '{"kind":"get","schema_version":1}');
+  await mkdir(new URL("details/", source));
+  await writeFile(new URL("details/get.json", source), '{"inspection":{}}');
+  await sync_report_assets(source, destination);
+  assert.equal((await stat(destination)).ino, inode);
+  assert.deepEqual((await readdir(destination)).sort(), ["details", "index.html", "responses"]);
+  assert.deepEqual(await readdir(new URL("responses/api/get/youtube/", destination)), ["get.second.json"]);
+  assert.equal(await readFile(new URL("responses/api/get/youtube/get.second.json", destination), "utf8"), '{"kind":"get","schema_version":1}');
+  assert.equal(await readFile(new URL("details/get.json", destination), "utf8"), '{"inspection":{}}');
+});

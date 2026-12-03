@@ -108,14 +108,14 @@ test("脚本市场用文件路径链接 Raw，图标复制地址，右上角版�
   assert.match(html, /脚本市场 \(Script Market\)/);
   assert.doesNotMatch(html, /data-n="market-title"|data-n="market-english-title"|data-n="market-introduction"|找到需要的脚本/);
   assert.match(html, /data-n="script-search"/);
-  assert.equal([...html.matchAll(/<button data-n="script-tab"/g)].length, 4);
+  assert.equal([...html.matchAll(/<button data-n="script-tab"/g)].length, 5);
   assert.match(html, /role="tablist"/);
   assert.match(html, /data-n="market-toolbar"[\s\S]*?data-n="project-brand"[\s\S]*?<\/h1>\s*<div data-n="market-navigation"[\s\S]*?data-n="script-tabs"/);
   assert.match(html, /data-n="header-actions"[^>]*>\s*<span data-n="check-time">[\s\S]*?<\/time><\/span>\s*<button data-n="open-settings"/);
   assert.doesNotMatch(html, /data-n="market-header"|data-n="search-count"|\.header\s*\{/);
   assert.doesNotMatch(html, /data-n="search-metadata"|data-n="market-footer"|\.footer\s*\{|文件路径指向 master 分支的 Raw 脚本|产物来自最近一次巡检/);
   assert.match(html, /id="tab-rss"[^>]*aria-selected="true"[^>]*><span data-n="script-tab-label">RSS<\/span><span data-n="script-tab-count"[^>]*>1<\/span><\/button>/);
-  assert.deepEqual([...html.matchAll(/<span data-n="script-tab-count"[^>]*>(\d+)<\/span>/g)].map(match => Number(match[1])), [1, 2, 0, 0]);
+  assert.deepEqual([...html.matchAll(/<span data-n="script-tab-count"[^>]*>(\d+)<\/span>/g)].map(match => Number(match[1])), [1, 2, 0, 0, 0]);
   assert.match(html, /data-n="script-panel"[^>]*role="tabpanel"[^>]*aria-labelledby="tab-rss"/);
   assert.equal([...html.matchAll(/<article data-n="script-card"/g)].length, 3);
   assert.equal([...html.matchAll(/<button data-n="copy-raw-url"/g)].length, 3);

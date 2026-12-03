@@ -442,11 +442,11 @@ test("仓库配置覆盖社交账号和剧集的具名样本", async () => {
   const config = JSON.parse(await readFile(new URL("../.github/route-checks.json", import.meta.url), "utf8"));
   const cases = JSON.parse(await readFile(new URL("../dist/routes.json", import.meta.url), "utf8"));
   const configured = cases.filter(entry => Object.hasOwn(config, entry.format + " " + entry.path));
-  assert.equal(configured.length, 15);
+  assert.equal(configured.length, 20);
   assert.deepEqual(new Set(configured.map(entry => entry.file)), new Set([
     "rss/wxmp.js", "rss/wxchannels.js", "rss/zhihu.js", "rss/youtube.js", "rss/instagram.js",
     "rss/weibo.js", "rss/xiaohongshu.js", "rss/x.js", "rss/bilibili.js",
-    "rss/youku.js", "rss/iqiyi.js", "rss/vqq.js", "rss/mgtv.js",
+    "rss/youku.js", "rss/iqiyi.js", "rss/vqq.js", "rss/mgtv.js", "get/youtube.js", "get/bilibili.js", "get/wxmp.js", "get/fanqienovel.js", "get/vqq.js",
   ]));
   const account_routes = {
     "/api/rss/zhihu/people/:user/answers": /^\/api\/rss\/zhihu\/people\/[A-Za-z0-9_-]+\/answers$/,
@@ -485,7 +485,7 @@ test("仓库配置覆盖社交账号和剧集的具名样本", async () => {
   assert.ok(config["rss_json /api/rss/wxmp/:account?"].every(sample => sample.name?.trim()));
   assert.ok(requested.includes("/api/rss/zhihu/people/li-hai-yang-14-43/answers"));
   assert.ok(requested.every(path => !path.includes("wxchannels:")));
-  assert.deepEqual([report.total, report.failed], [15, 15]);
+  assert.deepEqual([report.total, report.failed], [20, 20]);
   assert.equal(report.results.reduce((count, result) => count + (result.samples?.length ?? 1), 0), examples.length);
 });
 

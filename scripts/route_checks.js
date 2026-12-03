@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
+import { normalize_get_result } from "../.runtime/findrss-worker/server/lib/script_output.js";
 import { createHash } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { XMLParser, XMLValidator } from "fast-xml-parser";
 import { classify_platform_error } from "./platform_errors.js";
+import { check_get_media, check_media_body } from "./media_checks.js";
 
 const parser = new XMLParser({ ignoreAttributes: false, parseTagValue: false });
 const paced_scripts = new Set(["rss/x.js", "rss/instagram.js"]);
@@ -81,6 +83,11 @@ async function fetch_debug_details(base, entry, { fetch_impl, token, timeout_ms 
 async function save_debug_details(base, entry, result, options, detail) {
   detail ||= await fetch_debug_details(base, entry, options);
   const url = new URL(entry.example, base);
+  if (entry.format === "get" && !result.output_valid && detail.debug?.error_text) {
+    let reason = detail.debug.error_text.split("\n")[0].replace(/^脚本执行失败：/, "").trim().slice(0, 500);
+    if (options.token) reason = reason.replaceAll(options.token, "[redacted]");
+    if (reason && !result.error?.includes(reason)) result.error += "；原因：" + reason;
+  }
   detail.inspection = { ...result, example: url.pathname };
   const file = response_file(url, "json");
   const destination = join(options.details_dir, file);
@@ -188,19 +195,7 @@ export function parse_response(entry, content_type, bytes) {
       "图片 Content-Type 错误",
     );
     const buffer = Buffer.from(bytes);
-    const type = content_type.split(";")[0].toLowerCase();
-    const signature =
-      type === "image/png"
-        ? buffer.subarray(0, 8).toString("hex") === "89504e470d0a1a0a"
-        : type === "image/jpeg"
-          ? buffer.subarray(0, 3).toString("hex") === "ffd8ff"
-          : type === "image/gif"
-            ? /^GIF8[79]a/.test(buffer.toString("ascii", 0, 6))
-            : type === "image/webp"
-              ? buffer.toString("ascii", 0, 4) === "RIFF" &&
-                buffer.toString("ascii", 8, 12) === "WEBP"
-              : buffer.subarray(0, 4).toString("hex") === "00000100";
-    assert.ok(signature, "图片正文与 Content-Type 不符");
+    check_media_body(content_type.split(";")[0].toLowerCase(), buffer);
     return buffer;
   }
   if (entry.format === "html") {
@@ -224,6 +219,8 @@ export function parse_response(entry, content_type, bytes) {
       value.kind === "clip" && typeof value.html === "string",
       "剪藏结构错误",
     );
+  if (entry.format === "get")
+    assert.ok(value.kind === "get" && value.schema_version === 1 && value.content && Array.isArray(value.content_details) && Array.isArray(value.resources), "提取结构错误");
   if (entry.format === "detect")
     assert.ok(
       value.kind === "detect" &&
@@ -256,8 +253,9 @@ export function check_output(entry, value) {
     );
     return;
   }
-  assert.ok(nonempty(value.title), "标题为空");
-  const link = http_url(value.link);
+  const content = entry.format === "get" ? value.content : value;
+  assert.ok(nonempty(content.title), "标题为空");
+  const link = http_url(entry.format === "get" ? content.source_url : content.link);
   if (entry.source_host) {
     const host = entry.source_host
       .replace(/^https?:\/\//, "")
@@ -271,7 +269,7 @@ export function check_output(entry, value) {
   }
   if (entry.title_includes)
     assert.ok(
-      value.title.includes(entry.title_includes),
+      content.title.includes(entry.title_includes),
       "标题不含预期来源文字",
     );
   if (["rss", "atom", "rss_json"].includes(entry.format))
@@ -299,6 +297,9 @@ export function check_output(entry, value) {
   }
   if (entry.format === "clip")
     assert.ok(value.html.replace(/<[^>]*>/g, "").trim(), "剪藏正文为空");
+  if (entry.format === "get") {
+    normalize_get_result(value);
+  }
   if (entry.format === "detect") {
     assert.ok(
       ["initialized", "unchanged", "changed"].includes(value.status),
@@ -329,7 +330,7 @@ export function check_output(entry, value) {
 export async function check_route(
   base,
   entry,
-  { fetch_impl = fetch, token = "", timeout_ms = 120000, output_dir, details_dir } = {},
+  { fetch_impl = fetch, token = "", timeout_ms = entry.format === "get" ? 300000 : 120000, output_dir, details_dir } = {},
 ) {
   const result = {
     file: entry.file,
@@ -355,7 +356,7 @@ export async function check_route(
     for (;;) {
       signal.throwIfAborted();
       let response;
-      if (paced_scripts.has(entry.file) && details_dir) {
+      if ((paced_scripts.has(entry.file) || entry.format === "get") && details_dir) {
         result.execution = "debug";
         detail = await fetch_debug_details(base, entry, { fetch_impl, token, timeout_ms });
         const debug = detail.debug;
@@ -450,6 +451,11 @@ export async function check_route(
         "命中了错误的 handler",
       );
       check_output(entry, value);
+      if (entry.format === "get") {
+        result.media_checks = await check_get_media(value, { fetch_impl, signal: AbortSignal.timeout(Math.max(timeout_ms, Math.min(600000, value.resources.length * 1500))) });
+        const failed = result.media_checks.filter(item => !item.ok);
+        assert.ok(failed.length === 0, "提取内容验证失败：" + failed.slice(0, 5).map(item => (item.id || item.type || "资源") + "：" + item.error).join("；") + (failed.length > 5 ? "；另有 " + (failed.length - 5) + " 项失败，详见 media_checks" : ""));
+      }
       result.output_valid = true;
       break;
     }
@@ -565,8 +571,9 @@ export async function check_routes(
       on_result(result, worker);
     }
   };
-  await Promise.all([...Array.from({ length: ROUTE_CHECK_CONCURRENCY - Number(paced_queue.length > 0) }, (_, worker) => run_queue(ordinary_queue, worker)),
-    run_queue(paced_queue, ROUTE_CHECK_CONCURRENCY - 1, true)]);
+  const concurrency = cases.every(entry => entry.format === "get") ? 2 : ROUTE_CHECK_CONCURRENCY;
+  await Promise.all([...Array.from({ length: concurrency - Number(paced_queue.length > 0) }, (_, worker) => run_queue(ordinary_queue, worker)),
+    run_queue(paced_queue, concurrency - 1, true)]);
   results.sort((a, b) =>
     (a.file + a.path + a.example).localeCompare(b.file + b.path + b.example),
   );

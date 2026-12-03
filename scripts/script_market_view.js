@@ -45,7 +45,7 @@ function header(vm) {
     element("h1", "project-brand", { class: "brand" }, [element("img", "project-logo", { src: vm.logo, alt: "", width: 36, height: 36 }), element("span", "project-name", {}, ["FindRSS"])]),
     element("div", "market-navigation", { class: "navigation" }, [
       element("div", "script-tabs", { class: "tabs", role: "tablist", "aria-label": "脚本类型" },
-        [["rss", "RSS"], ["hot", "Hot"], ["clip", "Clip"], ["detect", "Detect"]].map(([kind, label]) =>
+        [["rss", "RSS"], ["hot", "Hot"], ["clip", "Clip"], ["detect", "Detect"], ["get", "Get 提取"]].map(([kind, label]) =>
           element("button", "script-tab", { class: "tab", id: "tab-" + kind, role: "tab", "data-kind": kind,
             "aria-selected": watch(() => String(model.kind === kind)), "aria-controls": "script-panel", tabindex: watch(() => model.kind === kind ? 0 : -1) }, [
             element("span", "script-tab-label", {}, [label]), element("span", "script-tab-count", { class: "kind tab-count" }, [String(model.scripts.filter(script => script.kind === kind).length)]),

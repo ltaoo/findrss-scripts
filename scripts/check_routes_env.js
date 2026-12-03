@@ -30,3 +30,9 @@ export async function local_access_token(base, dev_vars_url) {
     return "";
   }
 }
+
+export async function local_route_config(base, config_url) {
+  if (!is_loopback_url(base)) return {};
+  try { return JSON.parse(await readFile(config_url, "utf8")); }
+  catch (error) { if (error.code === "ENOENT") return {}; throw error; }
+}

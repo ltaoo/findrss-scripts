@@ -1,9 +1,10 @@
-import { cp, mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { compile_script_module } from "findrss-worker/server/infra/script_sandbox.js";
 import { read_script, script_names } from "../test/support/script_sources.js";
 import { route_cases, api_route_cases, debug_route_cases } from "../worker/catalog.js";
 import { generate_openapi } from "./generate_openapi.js";
 import { build } from "esbuild";
+import { sync_report_assets } from "./sync_report_assets.js";
 
 const scripts = [];
 for (const kind of ["hot", "rss", "clip", "detect", "get"]) {
@@ -32,16 +33,7 @@ await build({
   nodePaths: [new URL("../.runtime/findrss-worker/node_modules", import.meta.url).pathname],
   loader: { ".wasm": "binary" },
 });
-const report_assets = new URL("../dist/report-assets/", import.meta.url);
-await rm(report_assets, { recursive: true, force: true });
-await mkdir(report_assets, { recursive: true });
-for (const name of ["index.html", "icons", "responses", "details"]) {
-  try {
-    await cp(new URL("../reports/" + name, import.meta.url), new URL(name, report_assets), { recursive: true });
-  } catch (error) {
-    if (error.code !== "ENOENT") throw error;
-  }
-}
+await sync_report_assets();
 await writeFile(new URL("../dist/scripts.js", import.meta.url), "export default " + JSON.stringify(scripts) + ";\n");
 await writeFile(new URL("../dist/routes.json", import.meta.url), JSON.stringify(cases, null, 2) + "\n");
 await writeFile(new URL("../dist/openapi.json", import.meta.url), JSON.stringify(generate_openapi(scripts), null, 2) + "\n");

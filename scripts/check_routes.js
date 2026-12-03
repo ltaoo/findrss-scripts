@@ -9,10 +9,12 @@ import { check_routes } from "./route_checks.js";
 import { create_progress, render_report } from "./route_report.js";
 import { render_report_html } from "./render_route_report.js";
 import { route_report_model } from "./route_report_model.js";
+import { sync_report_assets } from "./sync_report_assets.js";
 import {
   LOCAL_BASE_URL,
   is_loopback_url,
   local_access_token,
+  local_route_config,
 } from "./check_routes_env.js";
 
 const output_dir = fileURLToPath(
@@ -22,7 +24,10 @@ const icon_dir = fileURLToPath(new URL("../reports/icons/", import.meta.url));
 const details_dir = fileURLToPath(new URL("../reports/details/", import.meta.url));
 const instagram_only = process.argv.includes("--instagram");
 const exclude_instagram = process.argv.includes("--exclude-instagram");
+const kind = process.argv.find(argument => argument.startsWith("--kind="))?.slice("--kind=".length);
 assert.ok(!instagram_only || !exclude_instagram, "不能同时仅检查和排除 Instagram");
+assert.ok(kind === undefined || ["rss", "hot", "clip", "detect", "get"].includes(kind), "未知巡检类型：" + kind);
+assert.ok(!kind || !instagram_only, "不能同时指定 --kind 和 --instagram");
 const previous = instagram_only
   ? JSON.parse(await readFile(new URL("../reports/routes.json", import.meta.url), "utf8"))
   : null;
@@ -32,7 +37,6 @@ await Promise.all(
     "routes.json",
     "routes.md",
     "README.md",
-    "index.html",
     "responses",
     "details",
     "icons",
@@ -58,8 +62,8 @@ const token =
 const all_cases = JSON.parse(
   await readFile(new URL("../dist/routes.json", import.meta.url), "utf8"),
 );
-const cases = all_cases.filter(entry => instagram_only ? entry.file === "rss/instagram.js"
-  : !exclude_instagram || entry.file !== "rss/instagram.js");
+const cases = all_cases.filter(entry => (!kind || entry.kind === kind) && (instagram_only ? entry.file === "rss/instagram.js"
+  : !exclude_instagram || entry.file !== "rss/instagram.js"));
 assert.ok(cases.length, "没有可巡检的路由");
 const config = JSON.parse(
   await readFile(
@@ -75,7 +79,10 @@ for (const value of [config, overrides]) {
     "巡检配置必须是对象",
   );
 }
-const configuration = { ...config, ...overrides };
+const private_config = await local_route_config(base, new URL("../.github/route-checks.local.json", import.meta.url));
+const configuration = { ...config };
+for (const [key, value] of Object.entries(private_config)) configuration[key] = Array.isArray(value) && Array.isArray(configuration[key]) ? [...configuration[key], ...value] : value;
+Object.assign(configuration, overrides);
 const known = new Set(all_cases.map(entry => entry.format + " " + entry.path));
 for (const key of Object.keys(configuration)) assert.ok(known.has(key), "巡检覆盖配置引用了未知路由：" + key);
 const selected = new Set(cases.map(entry => entry.format + " " + entry.path));
@@ -114,7 +121,11 @@ if (previous) {
   report.failed = report.total - report.passed;
 }
 report.mode = previous?.mode || (!process.argv.includes("--release") && (local || is_loopback_url(base)) ? "dev" : "release");
-report.scripts = scripts.map(({ file, metadata }) => ({
+report.base = new URL(base).origin;
+report.route_config = Object.fromEntries(Object.entries(configuration).filter(([key]) => selected.has(key)));
+if (kind) report.scope = { kind };
+const catalog = kind ? scripts.filter(script => script.metadata.kind === kind) : scripts;
+report.scripts = catalog.map(({ file, metadata }) => ({
   file,
   version: metadata.version,
   platform: metadata.platform,
@@ -137,8 +148,9 @@ await writeFile(new URL("../reports/routes.md", import.meta.url), markdown);
 await writeFile(new URL("../reports/README.md", import.meta.url), markdown);
 await writeFile(
   new URL("../reports/index.html", import.meta.url),
-  render_report_html(report, scripts, config),
+  render_report_html(report, catalog, configuration),
 );
+await sync_report_assets();
 if (process.env.GITHUB_STEP_SUMMARY) {
   await appendFile(process.env.GITHUB_STEP_SUMMARY, markdown);
 }

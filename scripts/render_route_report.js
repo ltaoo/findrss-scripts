@@ -5,13 +5,16 @@ import { route_report_model } from "./route_report_model.js";
 import { route_request_model, route_request_models } from "./route_request_model.js";
 import { script_examples } from "./script_examples.js";
 import { render_market_page, market_client } from "./timeless_runtime.js";
+import { sync_report_assets } from "./sync_report_assets.js";
 
 const market_styles = readFileSync(new URL("./script_market.css", import.meta.url), "utf8");
-const kind_names = { hot: "热榜", rss: "订阅", clip: "剪藏", detect: "监测" };
+const kind_names = { hot: "热榜", rss: "订阅", clip: "剪藏", detect: "监测", get: "提取" };
 const logo_data_url = "data:image/svg+xml;base64," + readFileSync(new URL("../assets/brand/logo.svg", import.meta.url)).toString("base64");
 const favicon_data_url = "data:image/svg+xml;base64," + readFileSync(new URL("../assets/brand/favicon.svg", import.meta.url)).toString("base64");
 
 export function render_report_html(report, catalog, route_config = JSON.parse(readFileSync(new URL("../.github/route-checks.json", import.meta.url), "utf8"))) {
+  if (report.scope?.kind) catalog = catalog?.filter(script => script.metadata.kind === report.scope.kind);
+  if (report.route_config) route_config = report.route_config;
   const model = route_report_model(report, catalog?.map(({ file, metadata }) => ({
     file, name: metadata.name, kind: metadata.kind, version: metadata.version, platform: metadata.platform,
   })) || report.scripts || []);
@@ -70,4 +73,5 @@ if (import.meta.main) {
   const report = JSON.parse(await readFile(new URL("../reports/routes.json", import.meta.url), "utf8"));
   const { default: catalog } = await import("../dist/scripts.js");
   await writeFile(new URL("../reports/index.html", import.meta.url), render_report_html(report, catalog));
+  await sync_report_assets();
 }
