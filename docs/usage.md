@@ -1,6 +1,6 @@
 # 详细使用说明
 
-源码位于本仓库根目录的 `hot/`、`rss/` 和 `clip/`。下文涉及的测试与构建命令均在 [findrss-worker](https://github.com/ltaoo/findrss-worker) 根目录运行。完整清单见[仓库首页](../README.md)。
+平台采集实现位于本仓库的 `sites/`，`hot/`、`rss/`、`clip/`、`detect/` 和 `get/` 中的入口通过 `@findrss/sites/<名称>` 实例化 Site 并调用方法，见 [Site 说明](../sites/README.md)。下文的测试与构建命令在本仓库根目录运行。完整清单见[仓库首页](../README.md)。
 
 # 脚本示例
 
@@ -8,11 +8,23 @@
 
 剪藏是 `kind = "clip"` 的平台脚本，与 RSS、Hot 共用导入、Debug 和发布流程。[完整契约](../clip/README.md)、[GitHub README 平台脚本](../clip/github.js)、[通用网页兼容脚本](../clip/website.js)。节点提取与样式冻结由 `ctx.clip.capture` 共享提供。后台剪藏记录选择已发布且启用的脚本和具体路由，配置刷新策略；旧记录自动关联通用网页脚本，保留固定链接和快照。使用浏览器采集时需要 `BROWSER` 绑定，浏览器不会自动注入 Cookie。
 
+## 内容提取
+
+`get/youtube.js` 先访问观看页，再获取视频、音频直链与播放清单。调用 `/api/get/youtube/get?url=<编码后的 YouTube 链接>`，支持 GET 和 POST JSON；结果字段、音视频分离和地址有效期见 [Get 脚本说明](../get/README.md)。
+
+`get/bilibili.js` 支持 BV/av 视频、分 P 和 b23 短链。调用 `/api/get/bilibili/get?url=<编码后的 B 站链接>`，视频链接带 `?p=2` 时提取第 2 P，默认第 1 P。结果中的 DASH 音视频可能分离，可选已授权 Cookie。
+
+`get/wxmp.js` 直接读取公众号页面，无需外部接口配置。调用 `/api/get/wxmp/get?url=<编码后的公众号链接>`，支持图文、多图、实况图、正文视频和独立视频页；完整链接保留 `__biz`、`mid`、`idx`、`sn`、`chksm` 等参数。文章详情保留有序列表和代码块，资源统一包含下载地址与请求头。
+
+当前提供参考 `wx_channels_download/pkg/scraper` 的全部 26 个平台 Get 脚本，统一使用 `/api/get/<脚本名>/get?url=...`。书籍、剧集和网盘分享返回 `collection`；章节返回文章正文；具体作品返回图文或媒体。平台清单、账号条件、附件和加密资源说明见 [Get 脚本说明](../get/README.md)。
+
+Get 脚本使用统一结构：`content` 保存内容与 `source_url`，`account` 保存作者，`content_details[].data.variants` 保存视频变体，`resources` 保存视频、音频、图片和封面。下载读取 `resources[].endpoints[]` 的 `url/headers`。
+
 ## RSS 与热榜
 
-本目录的 RSS 脚本从 `@findrss/core` 导入 `RSSScript` 和 `Result`，从 `@findrss/util` 导入 `utils`；接口请求、JSON 解析和校验返回 `Result`。
+RSS 入口从 `@findrss/core` 导入 `RSSScript`，调用 Site 的采集方法。Site 内部使用 `utils` 与 `Result` 完成接口请求、解析和错误传播。
 
-两类脚本都通过 `export const route = { path, handler, ... }` 或 `routes` 注册路径，模块级 `export const kind = "rss"` / `"hot"` 区分脚本类型；未声明时兼容文件头 `/** RSS */` / `/** HOT */` 和基类推断。脚本声明的 `route.path` 始终可以直接访问，访问前缀由 `kind` 决定：RSS 可使用 `/rss`、`/atom`（XML）和 `/api/rss`（JSON），Hot 可使用 `/api/hot` 或 `/hot`（JSON）；Clip 和 Detect 分别使用 `/api/clip`/`/clip`、`/api/detect`/`/detect`。`/debug/<path>` 返回诊断 HTML。例如 Hot 脚本注册 `/douyin/aweme/v1/web/hot/search/list`，可访问 `/douyin/aweme/v1/web/hot/search/list`、`/api/hot/douyin/aweme/v1/web/hot/search/list` 或 `/hot/douyin/aweme/v1/web/hot/search/list`。路径参数和查询参数保留，仍需满足路由公开性、访问凭证及 Cookie 授权要求。
+两类脚本都通过 `export const route = { path, handler, ... }` 或 `routes` 注册路径，模块级 `export const kind = "rss"` / `"hot"` 区分脚本类型；未声明时兼容文件头 `/** RSS */` / `/** HOT */` 和基类推断。脚本声明的 `route.path` 始终可以直接访问，访问前缀由 `kind` 决定：RSS 可使用 `/rss`、`/atom`（XML）和 `/api/rss`（JSON），Hot 可使用 `/api/hot` 或 `/hot`（JSON）；Clip、Detect 和 Get 分别使用 `/api/clip`/`/clip`、`/api/detect`/`/detect`、`/api/get`/`/get`。`/debug/<path>` 返回诊断 HTML。例如 Hot 脚本注册 `/douyin/aweme/v1/web/hot/search/list`，可访问 `/douyin/aweme/v1/web/hot/search/list`、`/api/hot/douyin/aweme/v1/web/hot/search/list` 或 `/hot/douyin/aweme/v1/web/hot/search/list`。路径参数和查询参数保留，仍需满足路由公开性、访问凭证及 Cookie 授权要求。
 
 每个脚本通过 `export const platform = { name, icon }` 声明来源，`icon` 已直接内嵌对应的 SVG 源码；多路由共用此对象，也可用 `route.platform` 覆盖。正式版本发布成功后才收集来源到数据库，供订阅广场与后台来源筛选 Select 使用，保存草稿和 Debug 不注册来源。
 

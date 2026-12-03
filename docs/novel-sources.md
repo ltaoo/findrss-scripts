@@ -59,7 +59,7 @@
 
 ## 维护脚本
 
-修改 [书源清单](../scripts/novel_sources.json) 或 [公共模板](../scripts/templates/novel_chapters.js.txt) 后运行：
+修改 [书源清单](../scripts/novel_sources.json) 或 [入口模板](../scripts/templates/novel_chapters.js.txt) 后运行：
 
 ```sh
 node scripts/generate_novel_sources.js
@@ -67,4 +67,4 @@ node --import ./test/support/worker_runtime.js --test test/novel_sources.test.js
 npm run build
 ```
 
-生成的每个 RSS 文件均内嵌所需逻辑，可以单独复制到后台；运行时不依赖本地清单和模板。增加来源时也需更新巡检页的 [来源分组](../scripts/script_groups.js)。
+生成器同时写入平台 Site 和 RSS 入口，30 个站点共用 [`sites/_novel.js`](../sites/_novel.js) 的采集算法；入口需在已加载 Site 模块的运行时使用。增加来源时也需更新巡检页的 [来源分组](../scripts/script_groups.js)。

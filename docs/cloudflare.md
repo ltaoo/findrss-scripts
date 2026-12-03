@@ -4,7 +4,7 @@
 
 `wrangler.jsonc` 的 Worker 名称为 `findrss-scripts`，自定义域名为 `script.findrss.cloud` 和 `scripts.findrss.cloud`。部署时 Wrangler 自动创建域名绑定、DNS 记录和 HTTPS 证书，需要登录的 Cloudflare 账户有权管理 `findrss.cloud`。也可使用 Cloudflare Workers 的 GitHub 集成：安装命令 `npm ci`，部署命令 `npm run deploy`，Wrangler 会自动执行构建。CI 只测试和打包，不自动发布。
 
-构建从 `scripts/prepare_runtime.js` 指定的提交下载 FindRSS 运行时，应用 `scripts/patches/` 中的抖音签名、Debug 版本与上游 URL 展示、脚本内置 Cookie 和 `@findrss/core` 基类模块补丁，再在 `.runtime/findrss-worker/` 安装依赖。脚本在构建期通过生产 QuickJS 编译校验，生成 `dist/scripts.js` 和仅含 `/api` 前缀的巡检清单 `dist/routes.json`；新增 `.js` 文件或路由后会自动纳入部署和巡检。构建不请求脚本的上游站点。更新运行时提交后需要重新运行全部测试和打包检查。
+构建从 `scripts/prepare_runtime.js` 指定的提交下载 FindRSS 运行时，应用 `scripts/patches/` 中的抖音签名、Debug 版本与上游 URL 展示、脚本内置 Cookie 和 `@findrss/core` 基类模块补丁，再在 `.runtime/findrss-worker/` 安装依赖。脚本在构建期通过生产 QuickJS 编译校验，生成 `dist/scripts.js` 和仅含 `/api` 前缀的巡检清单 `dist/routes.json`；新增 `.js` 文件或路由后会自动纳入部署和巡检。`sites/*.js` 自动生成沙箱模块注册表，入口通过 `@findrss/sites/<名称>` 共享平台实现；本地开发也监听 Site 变更。构建不请求脚本的上游站点。更新运行时提交后需要重新运行全部测试和打包检查。
 
 ## 首次部署
 
@@ -242,7 +242,7 @@ node scripts/render_route_report.js
 
 该命令读取 `reports/routes.json` 和已构建的 `dist/scripts.js`，写入 `reports/index.html`，并沿用报告中的 `mode`：本地巡检（`--local` 或回环地址）记录为 `dev`，产物和详情使用相对当前报告目录的 `./responses/`、`./details/` prefix，可直接打开本地文件；其他巡检记录为 `release`，使用 GitHub Pages 的公开地址 prefix。未记录 `mode` 的旧报告按 `release` 处理；没有 `detail_file` 的旧结果只显示已有产物。本地查看时需保留报告旁的 `responses/`、`details/` 目录。
 
-Worker 构建会将已有的 `reports/index.html`、`reports/icons/`、`reports/responses/` 和 `reports/details/` 复制为静态资源，首页和资源无需令牌，API 和 Debug 仍保留鉴权；生成或更新报告后需重新构建。没有报告文件的构建仍可正常启动或部署，首页返回 404。部署前若本地已有报告，这些报告资源也会随部署上传并公开访问。
+Worker 构建、巡检完成及单独重新渲染报告时，都会将 `reports/index.html`、`reports/icons/`、`reports/responses/` 和 `reports/details/` 同步为静态资源。同步保留资源根目录，`npm run dev` 使用轮询监听，确保本地文件事件不可靠时也能收录新生成的 JSON；完成巡检后无需手动复制文件。首页和资源无需令牌，API 和 Debug 仍保留鉴权。没有报告文件的构建仍可正常启动，首页返回 404。
 
 | 阶段 | 校验 |
 | --- | --- |

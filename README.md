@@ -4,7 +4,7 @@
 
 <h1 data-n="project-title" align="center">findrss-scripts</h1>
 
-<p data-n="project-tagline" align="center">FindRSS 采集脚本库<br data-n="tagline-break">复制到后台即可使用，也可独立部署到 Cloudflare Workers</p>
+<p data-n="project-tagline" align="center">FindRSS 采集脚本库<br data-n="tagline-break">使用 Site 模块共享平台采集，也可独立部署到 Cloudflare Workers</p>
 
 <p data-n="project-navigation" align="center">
   <a data-n="market-link" href="https://ltaoo.github.io/findrss-scripts/">脚本市场</a> ·
@@ -14,9 +14,9 @@
   <a data-n="documentation-link" href="#更多文档">更多文档</a>
 </p>
 
-本仓库集中维护 [FindRSS](https://github.com/ltaoo/findrss-worker) 的 **149 个采集脚本**，覆盖文章、视频、作者动态、小说章节、排行榜、网页剪藏与内容变化检测。
+本仓库集中维护 [FindRSS](https://github.com/ltaoo/findrss-worker) 的 **175 个采集脚本**，覆盖文章、视频、作者动态、小说章节、排行榜、网页剪藏与内容变化检测。
 
-**已有 FindRSS 站点，复制脚本到后台调试、发布即可使用；需要直接通过 HTTP 调用，可将本仓库独立部署为 Worker。** 独立部署自动加载全部脚本，不包含管理后台、订阅管理或检测历史存储。
+**使用支持 Site 模块的 FindRSS 运行时导入脚本，或将本仓库独立部署为 Worker 直接通过 HTTP 调用。** 独立部署自动加载全部脚本，不包含管理后台、订阅管理或检测历史存储。
 
 ## 能做什么
 
@@ -26,15 +26,18 @@
 | [Hot](#hot78-个) | 78 | 获取排行榜、热点、快讯与最新资讯 JSON | `/api/hot`、`/hot` |
 | [Clip 剪藏](#clip-剪藏3-个) | 3 | 提取网页区域或生成卡片，返回包含静态 HTML 的 JSON | `/api/clip`、`/clip` |
 | [Detect 内容检测](#detect-内容检测2-个) | 2 | 采集内容快照，供后台检测任务持续比较变化 | `/api/detect`、`/detect` |
+| [Get 提取](#get-提取26-个) | 26 | 从链接提取正文、目录、附件、图片、音视频及播放清单 | `/api/get`、`/get` |
 
-脚本从沙箱模块 `@findrss/core` 导入 `RSSScript`、`HotRankScript`、`ClipScript`、`DetectScript` 和 `Result`，从 `@findrss/util` 导入 `utils`，不能直接作为普通 Node.js 脚本执行。
+同平台的请求、鉴权和解析统一位于 [`sites/`](sites/README.md)，入口脚本引入并实例化 Site，调用对应方法。构建自动注册 `@findrss/sites/<名称>`。
+
+脚本从沙箱模块 `@findrss/core` 导入 `RSSScript`、`HotRankScript`、`ClipScript`、`DetectScript`、`GetScript` 和 `Result`，从 `@findrss/util` 导入 `utils`，不能直接作为普通 Node.js 脚本执行。
 
 ## 快速开始
 
 ### 导入 FindRSS 后台
 
 1. **选择脚本**：打开[脚本市场](https://ltaoo.github.io/findrss-scripts/)搜索来源，或在下方[完整清单](#完整脚本清单)点击文件链接，打开 Raw 源码并复制全部内容。
-2. **新建并配置**：在 FindRSS 后台「脚本」中选择对应类型，粘贴源码，填写脚本所需配置；依赖 Cookie 的脚本需先同步对应站点的 Cookie，并确认脚本权限。
+2. **新建并配置**（宿主需已加载 Site 模块）：在 FindRSS 后台「脚本」中选择对应类型，粘贴源码，填写脚本所需配置；依赖 Cookie 的脚本需先同步对应站点的 Cookie，并确认脚本权限。
 3. **调试并发布**：填写具体路由，运行 Debug 检查采集结果，确认后发布并启用。
 4. **使用结果**：RSS 地址可添加到阅读器；Hot 可用于热榜；Clip 可在后台创建剪藏，获得固定 HTML / iframe 链接；Detect 需在后台创建内容检测任务，持续保存基线并比较变化。
 
@@ -45,7 +48,7 @@
 /atom/telegram/channel/telegram
 ```
 
-Hot 示例：`/google-news/rss/jp/top` 对应 `/api/hot/google-news/rss/jp/top`。表中路由示例均为脚本声明路径，路由本身也可直接访问，例如 `/hongguo/search/总裁`。访问前缀由脚本类型决定：`kind` 为 `rss` 时可加 `/rss`、`/atom` 获取 XML，或加 `/api/rss` 获取 JSON；Hot 还可使用 `/hot`（`/api/hot` 的短别名）；Clip、Detect 还可分别使用 `/clip`、`/detect`。章节正文和图片代理等附加路由没有命名空间，按脚本声明路径直接访问。多路由、参数、分页和设备要求见[详细使用说明](docs/usage.md)。
+Hot 示例：`/google-news/rss/jp/top` 对应 `/api/hot/google-news/rss/jp/top`。表中路由示例均为脚本声明路径，路由本身也可直接访问，例如 `/hongguo/search/总裁`。访问前缀由脚本类型决定：`kind` 为 `rss` 时可加 `/rss`、`/atom` 获取 XML，或加 `/api/rss` 获取 JSON；Hot 还可使用 `/hot`（`/api/hot` 的短别名）；Clip、Detect、Get 还可分别使用 `/clip`、`/detect`、`/get`。章节正文和图片代理等附加路由没有命名空间，按脚本声明路径直接访问。多路由、参数、分页和设备要求见[详细使用说明](docs/usage.md)。
 
 Cookie 权限声明不代表每条路由都必须登录。YouTube Hot 需要自己的 YouTube Data API Key；TikTok Hot 需要授权广告账户和具有 Discovery API 权限的令牌；微信脚本需配置接口地址和令牌。配置表单的 `writeOnly` 仅遮挡输入，配置按脚本元数据保存，请勿提交真实凭据。
 
@@ -104,7 +107,7 @@ RSS、Atom、`/api/rss` 与其它入口一样在请求内同步执行脚本，�
 
 阅读器不支持请求头时可使用 `?token=<ACCESS_TOKEN>`；已有查询参数时使用 `&token=`，令牌需 URL 编码，链接可能保留在浏览器历史或访问日志中。Detect 的 `/api/detect` 只做无状态试采样，不保存历史基线。
 
-本地运行使用 `npm run dev`，默认地址为 `http://127.0.0.1:8801`。Wrangler 在启动和部署前自动扫描、构建四类脚本，新增或修改源码后需重新部署；运行时缓存于 `.runtime/`，无需构建管理后台或配置数据库。GitHub README 和通用网页剪藏需要实际的 Cloudflare Browser Rendering 绑定，百度天气剪藏无需浏览器绑定。
+本地运行使用 `npm run dev`，默认地址为 `http://127.0.0.1:8801`。Wrangler 在启动和部署前自动扫描、构建五类脚本，新增或修改源码后需重新部署；运行时缓存于 `.runtime/`，无需构建管理后台或配置数据库。GitHub README 和通用网页剪藏需要实际的 Cloudflare Browser Rendering 绑定，百度天气剪藏无需浏览器绑定。
 
 完整配置、Cookie 同步及故障处理见[部署与巡检说明](docs/cloudflare.md)。
 
@@ -287,9 +290,48 @@ Hot、Clip 和 Detect 在各自目录内按来源组织，同源路由集中在�
 
 导出契约、差异事件和历史基线见 [Detect 脚本说明](detect/README.md)。
 
+### Get 提取（26 个）
+
+| 脚本 | 文件 | 路由示例 | 版本 | 使用要求 |
+| --- | --- | --- | --- | --- |
+| 69书吧 | [get/69shuba.js](get/69shuba.js) | `/69shuba/get?url=...` | 1.0.0 | 书籍完整目录、分页章节正文；访问验证可能需要浏览器或 Cookie |
+| 哔哩哔哩 | [get/bilibili.js](get/bilibili.js) | `/bilibili/get?url=...` | 1.0.0 | BV/av、分 P、b23 短链；可选授权 Cookie |
+| 央视 | [get/cctv.js](get/cctv.js) | `/cctv/get?url=...` | 1.0.0 | 节目视频、分段和音频；公开播放权限 |
+| Civitai | [get/civitai.js](get/civitai.js) | `/civitai/get?url=...` | 1.0.0 | 模型版本预览、帖子、单图；原图及生成参数 |
+| 抖音 | [get/douyin.js](get/douyin.js) | `/douyin/get?url=...` | 1.0.0 | 作品、多图、实况图、短链；签名接口可能需要 UIFID Cookie |
+| 番茄小说 | [get/fanqienovel.js](get/fanqienovel.js) | `/fanqienovel/get?url=...` | 1.0.0 | 完整目录、章节正文和字体解码；仅官网可见正文 |
+| 飞书 / Lark | [get/feishu.js](get/feishu.js) | `/feishu/get?url=...` | 1.0.0 | docx、Wiki 文档、分块分页与附件；受限文档需租户 Cookie；附件仍可能要求登录 |
+| 红果短剧 | [get/hongguo.js](get/hongguo.js) | `/hongguo/get?url=...` | 1.0.0 | 完整分集目录、指定分集视频；临时匿名设备；保留内容密钥元数据 |
+| Instagram | [get/instagram.js](get/instagram.js) | `/instagram/get?url=...` | 1.0.0 | 帖子、Reel、轮播多媒体；可能需要登录 |
+| 爱奇艺 | [get/iqiyi.js](get/iqiyi.js) | `/iqiyi/get?url=...` | 1.0.0 | 专辑目录、视频 HLS；拒绝试看和不可用地区片源 |
+| 快手 | [get/kuaishou.js](get/kuaishou.js) | `/kuaishou/get?url=...` | 1.0.0 | 视频、短链和 SSR 清单；可能需要登录或访问验证 |
+| 芒果 TV | [get/mgtv.js](get/mgtv.js) | `/mgtv/get?url=...` | 1.0.0 | 单集视频和 HLS 调度；完整播放权限 |
+| 夸克网盘 | [get/quark.js](get/quark.js) | `/quark/get?url=...` | 1.0.0 | 分享目录树、文件地址与路径；有效分享、提取码及账号权限 |
+| 网页归档 | [get/singlefile.js](get/singlefile.js) | `/singlefile/get?url=...` | 1.0.0 | 渲染后 DOM 与可阅读正文；需要浏览器；远程资源不内嵌 |
+| 天天看书 | [get/ttk.js](get/ttk.js) | `/ttk/get?url=...` | 1.0.0 | 完整目录和章节正文；访问验证可能需要浏览器或 Cookie |
+| UC 网盘 | [get/ucdrive.js](get/ucdrive.js) | `/ucdrive/get?url=...` | 1.0.0 | 分享目录树、文件地址与路径；有效分享、提取码及账号权限 |
+| 腾讯视频 | [get/vqq.js](get/vqq.js) | `/vqq/get?url=...` | 1.0.0 | 剧集目录、单集 HLS；完整播放权限 |
+| 通用网页 | [get/webpage.js](get/webpage.js) | `/webpage/get?url=...` | 1.0.0 | 文章、图片、音频、视频及元信息；公开 HTML 页面 |
+| 微博 | [get/weibo.js](get/weibo.js) | `/weibo/get?url=...` | 1.0.0 | 单条长文、图片及视频；受限内容需登录 |
+| 微信视频号 | [get/wxchannels.js](get/wxchannels.js) | `/wxchannels/get?url=...` | 1.0.0 | 视频、图片、直播、解密参数；在线设备、元宝登录或自配详情服务 |
+| 微信公众号 | [get/wxmp.js](get/wxmp.js) | `/wxmp/get?url=...` | 1.0.0 | 文章、图集、实况图、内嵌视频；页面公开内容 |
+| X | [get/x.js](get/x.js) | `/x/get?url=...` | 1.0.0 | 帖子、图片和视频；公开或当前账号可见内容 |
+| 小红书 | [get/xiaohongshu.js](get/xiaohongshu.js) | `/xiaohongshu/get?url=...` | 1.0.0 | 笔记、图集、实况图和视频；可能需要有效 xsec_token 或登录 |
+| 优酷 | [get/youku.js](get/youku.js) | `/youku/get?url=...` | 1.0.0 | 剧集目录、视频 HLS；官方 SDK 隔离签名；完整播放权限 |
+| YouTube | [get/youtube.js](get/youtube.js) | `/youtube/get?url=...` | 1.0.0 | 观看页、Shorts、直播和短链；公开可播放格式 |
+| 知乎 | [get/zhihu.js](get/zhihu.js) | `/zhihu/get?url=...` | 1.0.0 | 回答、问题、专栏、视频；访问验证可能需要浏览器或登录 |
+
+访问 `/api/get/youtube/get?url=...`、`/api/get/bilibili/get?url=...` 或 `/api/get/wxmp/get?url=...`，先读取页面，再返回正文、图片、视频、音频直链或播放清单。地址会过期，音视频可能分离；B 站媒体下载需携带结果中的请求头。导出契约与限制见 [Get 脚本说明](get/README.md)。
+
+Get 脚本统一返回 `content`、`account`、`content_details`、`resources`：内容主体和来源页位于 `content`，视频格式位于详情的 `variants`，音频、图片、封面及下载请求头位于资源和端点。
+
+Get 巡检会从页面链接重新提取，逐项读取视频、音频、图片和封面并校验文件头，继续验证播放清单的代表性媒体分段；资源失效或返回错误页时判定失败，详情中保存 `media_checks`。
+
+当前开发阶段可启动本地 Worker 后运行 `npm run check:local -- --kind=get`，只请求 Get 路由；`reports/index.html` 和 `reports/routes.json` 仅包含本轮 Get 的结果。
+
 ## 定时巡检
 
-GitHub Actions 在推送、PR 时运行夹具测试和 Wrangler 打包检查；每小时第 23 分钟或手动运行时，Instagram 在 GitHub runner 上匿名执行真实脚本并巡检，其余脚本在专用 InstaBox 机器内运行本地 Worker，先从管理接口获取 Cookie 并写入加密 KV，再按需使用 Chrome 巡检。取回报告并关闭 InstaBox 后，合并 Instagram 结果，逐项检查 `/api/rss`、`/api/hot`、`/api/clip` 和 `/api/detect` 路由的请求、非空响应、格式和输出内容。
+GitHub Actions 在推送、PR 时运行夹具测试和 Wrangler 打包检查；每小时第 23 分钟或手动运行时，Instagram 在 GitHub runner 上匿名执行真实脚本并巡检，其余脚本在专用 InstaBox 机器内运行本地 Worker，先从管理接口获取 Cookie 并写入加密 KV，再按需使用 Chrome 巡检。取回报告并关闭 InstaBox 后，合并 Instagram 结果，逐项检查 `/api/rss`、`/api/hot`、`/api/clip`、`/api/detect` 和 `/api/get` 路由的请求、非空响应、格式和输出内容。
 
 在仓库 **Settings → Secrets and variables → Actions** 设置：
 
@@ -318,7 +360,7 @@ JSON / Markdown / HTML 报告、脚本图标及 HTTP 2xx 路由的原始响应�
 npm run openapi
 ```
 
-生成的 `dist/openapi.json` 使用 OpenAPI 3.0.3，仅包含 `/api/rss`、`/api/hot`、`/api/clip` 和 `/api/detect` 四类接口，以及它们的名称、说明、路径和查询参数、调用示例、响应格式及 Bearer 鉴权说明。普通构建也会自动生成；已有构建产物时，可运行 `node scripts/generate_openapi.js` 单独重新生成。
+生成的 `dist/openapi.json` 使用 OpenAPI 3.0.3，仅包含 `/api/rss`、`/api/hot`、`/api/clip`、`/api/detect` 和 `/api/get` 五类接口，以及它们的名称、说明、路径和查询参数、调用示例、响应格式及 Bearer 鉴权说明。普通构建也会自动生成；已有构建产物时，可运行 `node scripts/generate_openapi.js` 单独重新生成。
 
 导入客户端后，将 `{{baseURL}}` 设置为实际 Worker 地址，例如 `https://scripts.findrss.cloud`。使用标准 OpenAPI 工具时需先替换该客户端变量。
 
@@ -326,7 +368,7 @@ npm run openapi
 
 ## 开发与验证
 
-采集源码分别位于 `rss/`、`hot/`、`clip/`、`detect/`；`worker/` 提供独立 HTTP 入口，`scripts/` 负责构建和巡检，`test/` 维护单测与回包夹具。新增脚本放入对应类型目录，构建时会自动发现，无需手工注册。
+平台采集实现位于 `sites/`，类型入口分别位于 `rss/`、`hot/`、`clip/`、`detect/`、`get/`；`worker/` 提供独立 HTTP 入口，`scripts/` 负责构建和巡检，`test/` 维护单测与回包夹具。新增脚本放入对应类型目录，构建时会自动发现，无需手工注册。
 
 使用 Node.js 22.19.0 或更新版本，在本仓库根目录运行：
 
@@ -372,6 +414,7 @@ node scripts/sync_hot_scripts.js /path/to/findrss-scripts --check
 - [Hot 脚本说明](hot/README.md)：热榜字段、排名与热度约定。
 - [Clip 脚本说明](clip/README.md)：剪藏契约、结果字段与旧记录兼容。
 - [Detect 脚本说明](detect/README.md)：快照、差异事件及历史基线。
+- [Get 脚本说明](get/README.md)：26 个平台、统一内容契约、配置条件及巡检限制。
 - [FindRSS 主项目](https://github.com/ltaoo/findrss-worker)：部署带管理后台的完整工具。
 
 ## 许可证
