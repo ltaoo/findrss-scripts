@@ -95,7 +95,7 @@ YouTube 普通视频根据页面中英文相对时间估算发布时间，月、
 
 `rss/apple.js` 参考 RSSHub 的 Apple Apps 路由，订阅 App Store 应用的版本更新。例如 `/rss/apple/apps/update/us/id408709785`；末尾可添加 `/ios`、`/macos`、`/tvos` 筛选平台，缺省或 `all` 合并全部平台，不支持的平台也按上游逻辑回退为全部平台。`?limit=100` 控制返回数量（1–1000，默认 100）。应用 ID 支持带 `id` 前缀或纯数字；地区和 ID 从 App Store 应用链接中获取。更新说明保留换行，条目按真实发布时间排序，平台和版本共同组成稳定 ID。
 
-`rss/bilibili.js` 合并用户动态和投稿视频，导出 `/bilibili/:userid/dynamic` 与 `/bilibili/:userid/upload/video` 两条路由，`userid` 为 UP 主数字 UID。例如 `/rss/bilibili/650898515/dynamic` 和 `/rss/bilibili/650898515/upload/video`。动态支持 `offset` 游标，视频支持 `pn` 页码与 `ps` 每页数量。已有后台脚本需替换并重新确认 Cookie 授权后发布，订阅地址需改用新路径。
+`rss/bilibili.js` 合并用户动态和投稿视频，导出 `/bilibili/:userid/dynamic` 与 `/bilibili/:userid/upload/video` 两条路由，`userid` 为 UP 主数字 UID。例如 `/rss/bilibili/650898515/dynamic` 和 `/rss/bilibili/650898515/upload/video`。动态支持 `offset` 游标，视频支持 `pn` 页码与 `ps` 每页数量。投稿视频条目附带 `video/x-bilibili` 播放器附件，与 YouTube 一样输出 RSS/Atom enclosure 和媒体分组；兼容 BV/av 编号，直接使用列表数据生成地址。已有后台脚本需替换并重新确认 Cookie 授权后发布，订阅地址需改用新路径。
 
 `rss/zhihu.js` 导出 8 条独立路由，以下路径均带 `/zhihu` 前缀：
 

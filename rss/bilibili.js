@@ -1,7 +1,7 @@
 import { utils } from "@findrss/util";
 import { RSSScript, Result } from "@findrss/core";
 
-export const version = "1.1.2";
+export const version = "1.2.0";
 export const platform = {
   name: "哔哩哔哩",
   icon: '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" data-n="bilibili-platform-icon"><path fill="none" stroke="#00a1d6" stroke-linecap="round" stroke-width="3" d="m8 7-3-5m16 5 3-5" data-n="bilibili-icon-path-1" /><path fill="#00a1d6" d="M7 6h18a7 7 0 0 1 7 7v10a7 7 0 0 1-7 7H7a7 7 0 0 1-7-7V13a7 7 0 0 1 7-7Z" data-n="bilibili-icon-path-2" /><path fill="#fff" d="M6 10h20a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V12a2 2 0 0 1 2-2Z" data-n="bilibili-icon-path-3" /><rect x="8" y="14" width="4" height="6" rx="2" fill="#00a1d6" data-n="bilibili-icon-rect-4" /><rect x="20" y="14" width="4" height="6" rx="2" fill="#00a1d6" data-n="bilibili-icon-rect-5" /></svg>',
@@ -614,6 +614,8 @@ export class BilibiliUserVideoRSS extends BilibiliRSS {
         const published = result_7.data;
         const description = String(video.description || "");
         const cover = BilibiliUserVideoRSS.image_url(video.pic);
+        const media_url = "https://player.bilibili.com/player.html?" +
+          (is_bvid ? "bvid=" + bvid : "aid=" + aid) + "&autoplay=0";
         const item = {
           id: "bilibili:" + id,
           type: "video",
@@ -631,6 +633,11 @@ export class BilibiliUserVideoRSS extends BilibiliRSS {
             ? "<p>" + description.replace(/\r?\n/g, "<br>") + "</p>"
             : undefined,
           image: cover || undefined,
+          media_group: true,
+          enclosure: {
+            url: media_url,
+            type: "video/x-bilibili",
+          },
         };
         if (published && published > snapshot) {
           snapshot = published;
@@ -708,7 +715,7 @@ export const routes = [
       ps: "每页视频数量，默认 30，最多 50",
     },
     description:
-      "通过 WBI 签名接口获取 UP 主投稿列表，保留标题、简介、封面与视频页面链接；登录 Cookie 由脚本显式申请并经管理员确认授权。",
+      "通过 WBI 签名接口获取 UP 主投稿列表，保留标题、简介、封面、视频页面链接及播放器视频附件；登录 Cookie 由脚本显式申请并经管理员确认授权。",
     handler: (ctx) => video_script.run(ctx),
   },
 ];

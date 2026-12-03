@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import test, { beforeEach } from "node:test";
 import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
+import { XMLParser } from "fast-xml-parser";
 import { RssRoutePatternModel } from "findrss-worker/server/domain/rss_route.js";
 import { FeedModel } from "findrss-worker/server/domain/feed_format.js";
 import { ScriptCookieAccess } from "findrss-worker/server/infra/script_cookie_access.js";
@@ -99,15 +100,30 @@ for (const fixture of fixtures) test("Bilibili QuickJS 保留内容和媒体："
   assert.equal(feed.link, "https://space.bilibili.com/" + fixture.params.userid + (index ? "/upload/video" : "/dynamic"));
   assert.deepEqual(feed.items.map(item => item.id), fixture.expected_ids);
   if (index) {
-    assert.equal(feed.items[0].enclosure, undefined);
+    assert.deepEqual(feed.items[0].enclosure, {
+      url: "https://player.bilibili.com/player.html?bvid=BV1xx411c7mD&autoplay=0",
+      type: "video/x-bilibili",
+    });
+    assert.equal(feed.items[0].media_group, true);
     assert.equal(feed.items[0].description, "<测试>&\n内容");
     assert.equal(feed.items[0].image, "https://i0.hdslb.com/a.jpg");
   }
   else assert.equal(feed.items[0].images.length, 2);
-  for (const format of ["rss", "atom"]) assert.ok(FeedModel.fromValue(feed).render(format).includes(fixture.expected_ids[0]));
+  for (const format of ["rss", "atom"]) {
+    const xml = FeedModel.fromValue(feed).render(format);
+    assert.ok(xml.includes(fixture.expected_ids[0]));
+    if (!index) continue;
+    const parsed = new XMLParser({ ignoreAttributes: false }).parse(xml);
+    const item = format === "rss" ? parsed.rss.channel.item : parsed.feed.entry;
+    const enclosure = format === "rss" ? item.enclosure : [item.link].flat().find(link => link["@_rel"] === "enclosure");
+    assert.equal(enclosure["@_url"], feed.items[0].enclosure.url);
+    assert.equal(enclosure["@_type"], "video/x-bilibili");
+    assert.equal(item["media:group"]["media:content"]["@_url"], feed.items[0].enclosure.url);
+    assert.equal(item["media:group"]["media:content"]["@_medium"], "video");
+  }
 });
 
-test("视频列表无论返回 30 或 50 条都只请求列表及必要头像，不读取详情或播放地址", async t => {
+test("视频列表 30 或 50 条均从 av 编号生成播放器附件，只请求列表及必要头像", async t => {
   const fixture = fixtures.find(fixture => fixture.route_index === 1);
   const avatar = "https://i0.hdslb.com/face.jpg";
   for (const { count, face, avatar_status } of [
@@ -141,9 +157,15 @@ test("视频列表无论返回 30 或 50 条都只请求列表及必要头像，
     assert.equal(first.image, "https://i0.hdslb.com/cover.jpg");
     assert.equal(first.published, new Date(1720000000000).toISOString());
     assert.equal(feed.updated, new Date((1720000000 + count - 1) * 1000).toISOString());
-    assert.ok(feed.items.every(item => item.enclosure === undefined));
+    assert.ok(feed.items.every(item => item.enclosure.type === "video/x-bilibili" && item.media_group));
+    assert.equal(first.enclosure.url, "https://player.bilibili.com/player.html?aid=1&autoplay=0");
     assert.equal(feed.image?.url, avatar_status === 200 ? avatar : undefined);
-    for (const format of ["rss", "atom"]) assert.doesNotMatch(FeedModel.fromValue(feed).render(format), /<enclosure\b|rel="enclosure"|video\/mp4/);
+    for (const format of ["rss", "atom"]) {
+      const xml = FeedModel.fromValue(feed).render(format);
+      assert.match(xml, format === "rss" ? /<enclosure\b/ : /rel="enclosure"/);
+      assert.match(xml, /type="video\/x-bilibili"/);
+      assert.doesNotMatch(xml, /video\/mp4/);
+    }
   }
 });
 
