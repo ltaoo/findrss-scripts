@@ -1,5 +1,6 @@
 import { Buffer } from "node:buffer";
 import { decrypt_cookie_push } from "../.runtime/findrss-worker/server/infra/cookie_push.js";
+import { cookie_header } from "../.runtime/findrss-worker/server/infra/rss_cookies.js";
 import { error_code, error_response, script_error } from "./errors.js";
 import { request_authenticated } from "./auth.js";
 
@@ -176,6 +177,32 @@ export async function update_cookies(request, env, origins, headers) {
       data: { count: accepted.size, skipped } }, { headers });
   } catch (error) {
     return error_response(error_code(error), headers);
+  }
+}
+
+// 仅供下载器读取元宝登录态，不能复用脚本访问令牌或查询参数。
+export async function yuanbao_token(request, env, headers) {
+  const token = env.YUANBAO_PULL_TOKEN;
+  if (!token || token === env.ACCESS_TOKEN) return error_response("NOT_FOUND", headers);
+  if (request.method !== "GET") return error_response("METHOD_NOT_ALLOWED", { ...headers, Allow: "GET" });
+  if (!request.headers.has("Authorization") || !request_authenticated(request, token)) {
+    return new Response(null, { status: 401, headers });
+  }
+  const origin = "https://yuanbao.tencent.com";
+  const target = origin + "/api/weixin/get_parse_result";
+  try {
+    const cookies = await load_cookies(env, { cookies: [{ origin }] }, []);
+    const result = { expires: 0 };
+    for (const name of ["hy_token", "hy_user"]) {
+      const valid = cookies.filter(c => c.name === name && c.value && cookie_header([c], target));
+      if (valid.length !== 1) return new Response(null, { status: 404, headers });
+      const { value, expirationDate } = valid[0];
+      result[name] = value;
+      if (expirationDate && (!result.expires || expirationDate < result.expires)) result.expires = Math.floor(expirationDate);
+    }
+    return Response.json(result, { headers });
+  } catch {
+    return error_response("COOKIE_STORAGE_UNAVAILABLE", headers);
   }
 }
 

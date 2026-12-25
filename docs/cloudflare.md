@@ -64,6 +64,7 @@ npm run deploy
 | `/fanqienovel/chapter/...`、`/qidian/chapter/...` | 章节 HTML |
 | `/debug/<脚本声明路径>` | 脚本诊断 HTML，支持全部脚本及附加路由 |
 | `POST /api/cookies/update` | dm Cookie 同步 |
+| `GET /api/cookies/yuanbao` | 可选的 NAS 元宝登录态同步，需独立的请求头凭证 |
 
 脚本声明的路径本身也可直接访问；上述 `/rss`、`/api/hot` 等是根据脚本 `kind` 增加的命名空间。章节正文、图片代理等附加路由没有命名空间，直接按声明路径访问。
 
@@ -178,7 +179,9 @@ curl --get 'https://你的脚本站点/wxchannels/media/refresh' \
 
 同步返回 401 时，`COOKIE_SYNC_ENCRYPTION_REQUIRED` 表示需选择 AES，`COOKIE_SYNC_UUID_MISMATCH` 表示 UUID 与上述本机配置不一致。密码或密文无效时返回 400 和 `COOKIE_SYNC_DECRYPT_FAILED`。不再因缺少签名返回 401。无需发送 Cookie 或密码来排查。
 
-Cookie 按脚本声明的来源分别保存，每条快照均使用随机 IV 和独立存储密钥做 AES-256-GCM 加密，来源也参与完整性校验。更新选中站点时保留其他站点；显式空数组会清除所选站点快照。老客户端不提供 `domains` 时从 Cookie 域名推导范围，空数组必须补充域名范围。没有 Cookie 读取或明文导出接口。
+Cookie 按脚本声明的来源分别保存，每条快照均使用随机 IV 和独立存储密钥做 AES-256-GCM 加密，来源也参与完整性校验。更新选中站点时保留其他站点；显式空数组会清除所选站点快照。老客户端不提供 `domains` 时从 Cookie 域名推导范围，空数组必须补充域名范围。
+
+NAS 上的 wx_channels_download 可每 5 分钟从 `https://script.findrss.cloud/api/cookies/yuanbao` 读取元宝登录态。用 `npx wrangler secret put YUANBAO_PULL_TOKEN` 设置独立随机令牌，并在下载器的 `cloudflare.sphFindRSSToken` 中配置同一值。此令牌能读取登录凭证，请勿复用、记录或放入 URL。接口只接受请求头 `Authorization: Bearer <YUANBAO_PULL_TOKEN>`，仅返回适用于元宝解析地址的 `hy_token`、`hy_user` 和两者中较早的过期时间戳 `expires`（秒）。未配置、令牌与 `ACCESS_TOKEN` 相同，或没有唯一有效的 Cookie 时返回 404。删除该 Secret 可关闭此接口。
 
 爱奇艺登录态可供本机 `hgdownload` 使用。部署包含爱奇艺 Cookie 声明的版本后，在 dm 勾选 `*.iqiyi.com` 并重新同步；旧版本未保存的站点数据无法恢复。本地管理命令复用 KV 解密和 Cookie 过滤逻辑，只导出爱奇艺，不增加 HTTP 读取接口：
 

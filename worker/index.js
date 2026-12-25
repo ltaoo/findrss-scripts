@@ -5,7 +5,7 @@ import { fetch_script_image } from "../.runtime/findrss-worker/server/infra/imag
 import { route_cases, debug_route_cases } from "./catalog.js";
 import { debug_response } from "./debug.js";
 import { error_code, error_response, script_error } from "./errors.js";
-import { read_json_body, update_cookies } from "./cookie_sync.js";
+import { read_json_body, update_cookies, yuanbao_token } from "./cookie_sync.js";
 import { request_authenticated } from "./auth.js";
 import { execute_route, script_configuration } from "./execute.js";
 import { FeedModel } from "../.runtime/findrss-worker/server/domain/feed_format.js";
@@ -23,6 +23,7 @@ export default {
   async fetch(request, env) {
     const started_at = Date.now();
     const url = new URL(request.url);
+    if (url.pathname === "/api/cookies/yuanbao") return yuanbao_token(request, env, headers);
     const query_credential_present = url.searchParams.has("token");
     const authenticated = request_authenticated(request, env.ACCESS_TOKEN);
     url.searchParams.delete("token");

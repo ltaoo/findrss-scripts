@@ -42,6 +42,32 @@ const upload = (body, env, headers = {}) => worker.fetch(new Request(origin + "/
 }), env);
 const authorized = { Authorization: "Bearer private-access-token" };
 
+test("元宝专用拉取令牌只返回同一快照内有效的 hy_token 和 hy_user", async () => {
+  const env = environment();
+  const read = (token, query = "", method = "GET") => worker.fetch(new Request(origin + "/api/cookies/yuanbao" + query, {
+    method, headers: token ? { Authorization: "Bearer " + token } : {},
+  }), env);
+  assert.equal((await read(env.ACCESS_TOKEN)).status, 404);
+  env.YUANBAO_PULL_TOKEN = "nas-only";
+  assert.equal((await read(env.ACCESS_TOKEN)).status, 401);
+  assert.equal((await read(null, "?token=nas-only")).status, 401);
+  assert.equal((await read("nas-only", "", "POST")).status, 405);
+  assert.equal(env.COOKIE_KV.reads.size, 0);
+  const good = { domain: ".tencent.com", name: "hy_token", value: "fixture", expirationDate: Date.now() / 1000 + 600 };
+  const push = cookies => upload(payload(cookies, ["tencent.com"]), env);
+  const user = { ...good, name: "hy_user", value: "fixture-user", expirationDate: good.expirationDate - 90 };
+  assert.equal((await push([good, user, { ...good, name: "other" }, { ...good, path: "/chat", value: "private" }])).status, 200);
+  const response = await read("nas-only");
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.deepEqual(await response.json(), { hy_token: "fixture", hy_user: "fixture-user", expires: Math.floor(user.expirationDate) });
+  await push([good, user, { ...good, domain: "yuanbao.tencent.com" }]);
+  assert.equal((await read("nas-only")).status, 404);
+  await push([good]);
+  assert.equal((await read("nas-only")).status, 404);
+  await push([user, { ...good, expirationDate: 1 }]);
+  assert.equal((await read("nas-only")).status, 404);
+});
+
 test("爱奇艺同步后可在本机导出供 hgdownload 使用，不包含过期或其他路径 Cookie", async t => {
   const env = environment();
   const directory = await mkdtemp(join(tmpdir(), "iqiyi-cookie-"));
